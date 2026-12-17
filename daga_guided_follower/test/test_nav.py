@@ -28,6 +28,7 @@ from daga_guided_follower.collision import (APPROACH, ESCAPE, FREE, IDLE, SLOW, 
                                             CollisionMonitor, polygon_distance, kiti_footprint, as_ccw)
 from daga_guided_follower.costgrid import INSCRIBED, LETHAL, CostGrid, grid_from_points, inflate  # noqa: E402
 from daga_guided_follower.nav_supervisor import DONE, DRIVE, REROUTE_WAIT, NavSupervisorCore  # noqa: E402
+from daga_guided_follower.stream_rate import EXTRA1, POSITION, StreamRateKeeper  # noqa: E402
 
 KITI = kiti_footprint()          # the body as built (config/nav/footprint.yaml, v0.3.4)
 
@@ -788,6 +789,57 @@ class TestSimWalls(unittest.TestCase):
         scale = self.cfg['rho'] * self.cal['scaleFactor']
         self.assertAlmostEqual(2 * hx / scale, 1.0051, delta=0.0003)   # along rows (north-south)
         self.assertAlmostEqual(2 * hy / scale, 0.9994, delta=0.0003)   # along columns (east-west)
+
+
+class TestRealRobotLaunch(unittest.TestCase):
+    """guided_nav.launch (the real KITI), 2026-12-17: LiDAR where the 3D model has it, live map,
+    mission record, Pixhawk data rate."""
+
+    def setUp(self):
+        import xml.etree.ElementTree as ET
+        self.root = ET.parse(os.path.join(PKG, 'launch', 'guided_nav.launch')).getroot()
+        self.args = dict((a.get('name'), a.get('default')) for a in self.root.findall('arg'))
+        self.nodes = dict((n.get('name'), n) for n in self.root.findall('node'))
+
+    def test_lidar_is_where_the_simulated_kiti_has_it(self):
+        sim = read(os.path.join(PKG, 'launch', 'guided_nav_sim.launch'))
+        for name in ('lidar_x', 'lidar_z'):
+            m = re.search(r'name="%s" default="\$\(eval ([0-9.]+) if rover_model' % name, sim)
+            self.assertEqual(float(self.args[name]), float(m.group(1)))
+
+    def test_only_listeners_and_the_rate_node_were_added(self):
+        self.assertEqual(set(self.nodes), {'pixhawk_stream_rate', 'live_map', 'mission_recorder', 'guided_nav_bag'})
+        text = read(os.path.join(PKG, 'launch', 'guided_nav.launch'))
+        for sim_only in ('type="sim_', 'mock_matlab', 'gazebo_ros'):
+            self.assertNotIn(sim_only, text)
+
+    def test_map_and_recorder_get_the_supervisors_topics(self):
+        for name in ('live_map', 'mission_recorder'):
+            maps = dict((r.get('from'), r.get('to')) for r in self.nodes[name].findall('remap'))
+            self.assertEqual(maps['/daga_sim/goal_status'], '/guided_nav/goal_status')
+        self.assertEqual(maps['/daga_sim/events'], '/guided_nav/events')
+        self.assertIn('real_robot', self.args['missions_dir'])
+
+    def test_slow_stream_is_asked_for_and_a_fast_one_left_alone(self):
+        k = StreamRateKeeper(10.0)
+        self.assertEqual(k.update(False, {POSITION: 0.0, EXTRA1: 0.0})[0], [])          # no Pixhawk yet
+        self.assertEqual(k.update(True, {POSITION: 1.0, EXTRA1: 1.0})[0], [POSITION, EXTRA1])
+        self.assertEqual(k.update(True, {POSITION: 9.8, EXTRA1: 4.0})[0], [EXTRA1])
+        ask, text, warn = k.update(True, {POSITION: 9.8, EXTRA1: 25.0})                 # 25 Hz is not lowered
+        self.assertEqual((ask, warn), ([], False))
+        self.assertIn('OK', text)
+        self.assertEqual(k.update(True, {POSITION: 10.0, EXTRA1: 10.0}), ([], '', False))   # said once
+
+    def test_slow_link_gives_up_asking_and_warns_once(self):
+        k = StreamRateKeeper(10.0, max_tries=3)
+        low = {POSITION: 2.0, EXTRA1: 10.0}
+        self.assertEqual([k.update(True, low)[0] for _ in range(3)], [[POSITION]] * 3)
+        ask, text, warn = k.update(True, low)
+        self.assertEqual((ask, warn), ([], True))
+        self.assertIn('STILL too slow', text)
+        self.assertEqual(k.update(True, low)[:2], ([], ''))
+        k.update(False, low)                                                            # link lost: start again
+        self.assertEqual(k.update(True, low)[0], [POSITION])
 
 
 if __name__ == '__main__':

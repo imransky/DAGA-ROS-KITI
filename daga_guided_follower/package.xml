@@ -11,7 +11,8 @@
     All GPS/IMU fusion stays on the Pixhawk (EKF3); MAVROS data is only read.
     v0.1 (guided_follower*.launch, pure pursuit + own DWA) is kept for reference only.
     DAGA v2.2 topics and payloads are unchanged. Separate from daga_navigation / daga_simulation.
-    The simulation launch files and sim_* scripts also need daga_simulation in the workspace.</description>
+    The simulation launch files, the sim_* scripts and the live map and mission recorder of
+    guided_nav.launch also need daga_simulation in the workspace.</description>
   <maintainer email="user@example.com">DAGA User</maintainer>
   <license>Research use</license>
 

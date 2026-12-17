@@ -404,7 +404,8 @@ class Recorder(object):
         for t, src in (('/daga/initial/status', 'initial_status'),
                        ('/daga/reroute/jetson_status', 'jetson_status'),
                        ('/daga/reroute/matlab_status', 'matlab_status'),
-                       ('/daga_sim/events', 'sim_event')):
+                       # ~events_source: the label in events.csv (the real robot's launch sets another one)
+                       ('/daga_sim/events', rospy.get_param('~events_source', 'sim_event'))):
             S(t, String, self.text_topic_cb(src), queue_size=20)
         rospy.Timer(rospy.Duration(10.0), self.flush_tick)
         rospy.on_shutdown(self.shutdown)

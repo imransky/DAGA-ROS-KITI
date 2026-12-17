@@ -64,7 +64,7 @@ ArduRover 4.4.0 has **no `GUID_TIMEOUT` parameter**: a GUIDED speed + turn-rate 
 - **The costmaps and DWA use a circle of 0.55 m** (`config/nav/costmap_footprint.yaml`), not the rectangle. Reason, from the simulation of 2026-12-15: stock DWA does not stand still in front of an obstacle, it creeps on until the footprint touches it. A 0.71 m long rectangle then cannot turn (its corners would swing into the obstacle), and this stack never reverses, so the rover was stuck for good and asked for reroutes without end. A circle can turn on the spot wherever it can stand. 0.55 m = 0.429 m (the body's corner circle; 0.437 m with the old rectangle) + 0.10 m (stop margin of the collision monitor) + 0.021 m. The circle was not changed in v0.3.4.
 - What this means on the ground: DWA keeps the wheels about **0.27 m away from obstacles at the sides** (0.30 m, 1 ft, with the old 0.508 m width; 0.26 to 0.32 m was measured with that width), at least 0.22 m in front (0.19 m with the old length). In the geometric worst case (a body corner pointing straight at the obstacle) the gap can shrink to about 0.05 to 0.11 m, because the costmap has 0.05 m cells. This happened in the Gazebo wall run, while the rover turned on the spot beside the wall: 0.08 m (section 10). **A passage narrower than 1.10 m counts as closed.** With the body as built DWA's hard limit beside the wheels is 3 cm less than 1 ft; inside 1 ft the collision monitor halves the speed, which is the "soft 1 ft" decision. A full foot as a hard limit needs `robot_radius` 0.59 (section 15.4). A smaller circle is possible only together with a smaller `stop_margin_m` (the circle must be at least 0.429 m + `stop_margin_m`), or with reversing allowed.
 - Collision monitor (last check, true body): speed x 0.5 when anything is closer than 0.305 m, stop at 0.10 m.
-- **LiDAR mount is assumed** (x 0.10 m ahead of the centre, z 0.33 m), the simulation values. Measure it on KITI and pass `lidar_x`, `lidar_y`, `lidar_z`, `lidar_yaw`.
+- **LiDAR mount:** `guided_nav.launch` uses the place of the LiDAR in the 3D model (x 0.196 m ahead of the middle axle, z 0.645 m; since 2026-12-17, the user confirmed it sits there; 0.10 / 0.33 before). Its direction (`lidar_yaw` 0) is not checked on the robot yet.
 
 ## 4. Files
 
@@ -108,7 +108,7 @@ TF: `map → odom` static identity, `odom → base_link` from the Pixhawk EKF po
 cd ~/catkin_ws && catkin_make && source devel/setup.bash
 rospack plugins --attrib=plugin nav_core | grep daga      # the plugin is registered
 cd ~/catkin_ws/src/daga_guided_follower
-python3 -m unittest discover -s test                      # 145 tests
+python3 -m unittest discover -s test                      # 172 tests
 python3 test/offline_glue_check.py                        # 4 cases: free, side, wall, goalbox
 roslaunch --nodes daga_guided_follower guided_nav.launch  # lists the nodes, starts nothing
 ```
@@ -137,8 +137,7 @@ roslaunch daga_guided_follower guided_nav_sim.launch obstacle_width_m:=3.0 obsta
 roslaunch daga_guided_follower guided_nav_sim.launch gui:=false                # no Gazebo window
 
 # (c) Jetson
-roslaunch daga_guided_follower guided_nav.launch start_mavros:=true fcu_url:=/dev/ttyACM0:921600 \
-    lidar_x:=<measured> lidar_z:=<measured>
+roslaunch daga_guided_follower guided_nav.launch start_mavros:=true fcu_url:=/dev/ttyACM0:921600
 ```
 
 Then MATLAB, unchanged: `DAGA_initial_mission_ros`, then `daga_ros_reroute_server_integrated`.
@@ -153,11 +152,14 @@ Watch: `rostopic echo /guided_nav/goal_status`, `/guided_nav/events`, `/collisio
 
 - `sudo apt install ros-noetic-navigation` (move_base, costmap_2d, dwa_local_planner, clear_costmap_recovery). The user installs it.
 - RPLIDAR driver publishing `sensor_msgs/LaserScan` on `/scan`, frame `laser` (or pass `scan_topic`, `lidar_frame`).
-- Measured LiDAR mount in `lidar_x`, `lidar_y`, `lidar_z`, `lidar_yaw`. If the LiDAR sees parts of the rover, set `scan_min_range_m`.
-- Pixhawk: `WP_SPEED` ≥ 0.5 m/s (GUIDED speed limit), `ATC_STR_RAT_MAX` ≥ 57 deg/s (1.0 rad/s), pose telemetry at 10 to 20 Hz (`SR<n>_POSITION`, `SR<n>_EXTRA1`).
+- LiDAR mount: `lidar_x` 0.196, `lidar_z` 0.645 are the defaults (3D model). Check the direction with the rover disarmed: a box 1 m in front must show up in front in RViz, otherwise `lidar_yaw:=3.1416`. If the LiDAR sees parts of the rover, set `scan_min_range_m`.
+- Pixhawk: `WP_SPEED` ≥ 0.5 m/s (GUIDED speed limit), `ATC_STR_RAT_MAX` ≥ 57 deg/s (1.0 rad/s), pose telemetry at 10 to 20 Hz (`SR<n>_POSITION`, `SR<n>_EXTRA1`). Since 2026-12-17 `pixhawk_stream_rate.py` asks for 10 Hz by itself when the two streams are slower, and ArduRover saves that; wait for `Pixhawk data rate OK` in the log before arming (`stream_rate_hz:=0` turns it off).
 - The operator arms and selects GUIDED after `INITIAL_UPLOADED_<id>`. Nothing in the hardware launch arms or selects GUIDED. RC override must stay available.
 - A GCS / heartbeat failsafe (`FS_GCS_ENABLE`) for the case that the Jetson or MAVROS dies.
 - Jetson CPU: move_base with a 0.05 m costmap at 10 Hz. Check the load; `controller_frequency` and the costmap size can be lowered.
+- Live map (2026-12-17, the user's request): `guided_nav.launch` starts the same read-only page as the simulation, `http://<Jetson IP>:8080`. Copy `daga_simulation` into the Jetson's workspace too (it builds without Gazebo; `python3-pil` and `python3-numpy` draw the DAGA grid). For the Google satellite picture put the key file `~/.daga_google_maps_key` on the Jetson and allow `http://<Jetson IP>:8080/*` for the key; otherwise OpenStreetMap is shown. The device that shows the page needs internet for the background. `live_map:=false` turns it off, `map_id:=` picks the grid. Not yet run on the real robot.
+- Mission record (2026-12-17): the simulation's `mission_recorder.py` runs here too and writes to `results/real_robot/missions/` (`missions_dir:=`), apart from the simulation's records; the navigation events are labelled `nav_event` there. `mission_recorder:=false` turns it off.
+- `record:=true` (rosbag): make the folder first, `mkdir -p ~/.ros/guided_nav/bags`.
 
 ## 9. Simulation checks on the VM (2026-12-15)
 
@@ -562,7 +564,7 @@ What the put-together model says about the real robot (good to about 1.5 cm in h
 | length, bumper to bumper | 0.639 m (x -0.313 to +0.325) | 0.711 m (given by the user on 2026-12-15, `footprint.yaml`) |
 | width | printed shell 0.477 m (top cover; the body under it 0.471 m), 0.557 m over the wheels (wheel centres from `kiti.xacro`, wheel width 0.045 m estimated) | 0.508 m (given by the user on 2026-12-15) |
 | height | top cover 0.60 m, flag 1.10 m | not used |
-| LiDAR | 0.196 m ahead of the middle axle, on the centre line; mount plate at 0.625 m, so the scan plane is at about 0.65 m (`kiti.xacro` has the LiDAR centre at 0.61 m) | simulation: x 0.10, z 0.33 m; `guided_nav.launch`: `lidar_x` 0.10, `lidar_z` 0.33, both marked ASSUMED |
+| LiDAR | 0.196 m ahead of the middle axle, on the centre line; mount plate at 0.625 m, so the scan plane is at about 0.65 m (`kiti.xacro` has the LiDAR centre at 0.61 m) | simulation: x 0.10, z 0.33 m; `guided_nav.launch`: 0.10 / 0.33 then, 0.196 / 0.645 since 2026-12-17 |
 
 In v0.3.3 nothing was changed because of these numbers. **Since v0.3.4 `footprint.yaml` uses the length and the width over the wheels (section 15).** The costmap circle and the LiDAR arguments are as before; the LiDAR and antenna positions are open points for the real robot (section 14.7).
 

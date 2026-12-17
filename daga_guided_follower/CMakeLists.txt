@@ -36,6 +36,7 @@ catkin_install_python(PROGRAMS
   scripts/collision_monitor.py
   scripts/mavros_bridge.py
   scripts/scan_prefilter.py
+  scripts/pixhawk_stream_rate.py
   scripts/sim_fake_fcu.py
   # v0.1 (kept for reference, not used by the guided_nav launch files)
   scripts/guided_follower_node.py

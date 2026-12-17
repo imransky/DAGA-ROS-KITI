@@ -4,7 +4,7 @@
 
       roslaunch daga_guided_follower guided_nav.launch
       roslaunch daga_guided_follower guided_nav.launch start_mavros:=true fcu_url:=/dev/ttyACM0:921600
-      roslaunch daga_guided_follower guided_nav.launch lidar_x:=0.25 lidar_z:=0.40   (measured mount)
+      roslaunch daga_guided_follower guided_nav.launch lidar_yaw:=3.1416   (LiDAR mounted facing backwards)
 
   DAGA (MATLAB) is the ONLY global planner and the only replanner; dwa_local_planner is the ONLY
   local planner. No A*, no Navfn, no rotate / back-up recovery.
@@ -24,6 +24,23 @@
   Clearance: the costmaps / DWA use a circle of 0.55 m (config/nav/costmap_footprint.yaml), so DWA
   keeps about 0.30 m (1 ft) beside the body; the collision monitor slows down below 1 ft and
   stops at 0.10 m from the true body. footprint_padding adds a hard margin on top of the circle.
+
+  Live map: the same read-only web page as in the simulation, http://<Jetson IP>:8080 (rover, DAGA
+  route, driven path, speed, goal status). It only listens and sends nothing to the Pixhawk. Needs
+  the package daga_simulation in the Jetson's workspace (no Gazebo, no SITL: only its live_map.py and
+  maps/) and, for the Google satellite picture, the key file ~/.daga_google_maps_key on the Jetson
+  with http://<Jetson IP>:8080/* allowed for the key; without it the page shows OpenStreetMap. If
+  daga_simulation is missing, roslaunch reports it and everything else still runs. live_map:=false
+  turns it off.
+
+  Mission record: the same recorder as in the simulation writes one folder per DAGA mission
+  (planned and executed path, executed_waypoints, events, summary) into missions_dir, apart from the
+  simulation's records. It only listens. Also from daga_simulation; mission_recorder:=false = off.
+
+  Pixhawk data rate: pixhawk_stream_rate.py measures the position and attitude messages and asks for
+  stream_rate_hz when they are slower (ArduRover's default is 1 Hz; the rover stops when the pose is
+  older than 0.5 s). ArduRover SAVES the rate in SR<n>_POSITION / SR<n>_EXTRA1. Wait for
+  "Pixhawk data rate OK" in the log before arming. stream_rate_hz:=0 = off.
 -->
 <launch>
   <arg name="start_mavros" default="false"/>
@@ -33,9 +50,13 @@
   <arg name="scan_topic" default="/scan"/>
   <arg name="lidar_frame" default="laser"/>            <!-- rplidar_ros default frame_id -->
   <arg name="rewrite_scan_frame" default="false"/>
-  <arg name="lidar_x" default="0.10"/>                 <!-- ASSUMED until measured on KITI -->
+  <!-- LiDAR mount, metres ahead of / above base_link: the place it has in the 3D model of KITI (STL
+       parts; the user confirmed 2026-12-17 that it sits there), the same as guided_nav_sim.launch
+       rover_model:=kiti. lidar_yaw is NOT checked yet: with the rover disarmed put a box 1 m in front
+       and see that it shows up in front in RViz (3.1416 if it shows up behind). -->
+  <arg name="lidar_x" default="0.196"/>
   <arg name="lidar_y" default="0.0"/>
-  <arg name="lidar_z" default="0.33"/>                 <!-- ASSUMED until measured on KITI -->
+  <arg name="lidar_z" default="0.645"/>
   <arg name="lidar_yaw" default="0.0"/>
   <arg name="scan_min_range_m" default="0.0"/>
   <arg name="scan_max_range_m" default="0.0"/>
@@ -48,6 +69,16 @@
   <arg name="dwa_params" default="{}"/>
   <arg name="collision_params" default="{}"/>
   <arg name="rviz" default="false"/>
+
+  <!-- read-only web page, the same as in the simulation (package daga_simulation) -->
+  <arg name="live_map" default="true"/>
+  <arg name="live_map_port" default="8080"/>
+  <arg name="map_id" default="1"/>                     <!-- DAGA map whose grid the page draws; display only -->
+  <!-- one folder per mission (package daga_simulation) -->
+  <arg name="mission_recorder" default="true"/>
+  <arg name="missions_dir" default="$(find daga_guided_follower)/results/real_robot/missions"/>
+  <!-- Hz for the Pixhawk position and attitude messages; 0 = leave the Pixhawk as it is -->
+  <arg name="stream_rate_hz" default="10"/>
 
   <arg name="record" default="false"/>
   <arg name="log_dir" default="$(env HOME)/.ros/guided_nav"/>
@@ -77,6 +108,30 @@
     <arg name="collision_params" value="$(arg collision_params)"/>
     <arg name="rviz" value="$(arg rviz)"/>
   </include>
+
+  <node if="$(eval float(stream_rate_hz) > 0)" pkg="daga_guided_follower" type="pixhawk_stream_rate.py"
+        name="pixhawk_stream_rate" output="screen">
+    <param name="rate_hz" value="$(arg stream_rate_hz)"/>
+  </node>
+
+  <!-- The page reads the goal status from the simulation's topic name: here it gets the supervisor's
+       own (latched) topic. Its "front" distance is the raw scan within 35 deg of scan angle 0, so it is
+       the distance in front of the rover only with lidar_yaw 0. -->
+  <node if="$(arg live_map)" pkg="daga_simulation" type="live_map.py" name="live_map" output="screen">
+    <remap from="/daga_sim/goal_status" to="/guided_nav/goal_status"/>
+    <remap from="/scan" to="$(arg scan_topic)"/>
+    <param name="port" value="$(arg live_map_port)"/>
+    <param name="map_id" value="$(arg map_id)"/>
+  </node>
+
+  <!-- the simulation's topic names get the supervisor's own topics here too -->
+  <node if="$(arg mission_recorder)" pkg="daga_simulation" type="mission_recorder.py" name="mission_recorder"
+        output="screen">
+    <remap from="/daga_sim/goal_status" to="/guided_nav/goal_status"/>
+    <remap from="/daga_sim/events" to="/guided_nav/events"/>
+    <param name="out_dir" value="$(arg missions_dir)"/>
+    <param name="events_source" value="nav_event"/>    <!-- label in events.csv ("sim_event" in the simulation) -->
+  </node>
 
   <node if="$(arg record)" pkg="rosbag" type="record" name="guided_nav_bag"
         args="-o $(arg log_dir)/bags/guided_nav
