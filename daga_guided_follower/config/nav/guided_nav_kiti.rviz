@@ -1,0 +1,125 @@
+Panels:
+  - Class: rviz/Displays
+    Name: Displays
+  - Class: rviz/Views
+    Name: Views
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Class: rviz/Grid
+      Name: Grid
+      Enabled: true
+      Reference Frame: odom
+      Cell Size: 1
+      Plane Cell Count: 40
+      Color: 160; 160; 164
+    - Class: rviz/RobotModel
+      Name: KITI (kiti_description)
+      Enabled: true
+      Robot Description: /kiti_model/robot_description
+      TF Prefix: kiti
+      Visual Enabled: true
+      Collision Enabled: false
+      Alpha: 1
+      Update Interval: 0
+    - Class: rviz/Map
+      Name: Local costmap (LiDAR + inflation)
+      Enabled: true
+      Topic: /move_base/local_costmap/costmap
+      Color Scheme: costmap
+      Alpha: 0.6
+      Draw Behind: true
+    - Class: rviz/LaserScan
+      Name: Scan (/scan_nav)
+      Enabled: true
+      Topic: /scan_nav
+      Size (m): 0.05
+      Style: Flat Squares
+      Color Transformer: FlatColor
+      Color: 255; 255; 255
+    - Class: rviz/Path
+      Name: DAGA route (whole)
+      Enabled: true
+      Topic: /guided_nav/route
+      Color: 25; 255; 0
+      Line Width: 0.05
+      Line Style: Billboards
+    - Class: rviz/Path
+      Name: DAGA route handed to DWA
+      Enabled: true
+      Topic: /move_base/DagaPathPlanner/plan
+      Color: 0; 120; 255
+      Line Width: 0.03
+      Line Style: Billboards
+    - Class: rviz/Path
+      Name: DWA local plan
+      Enabled: true
+      Topic: /move_base/DWAPlannerROS/local_plan
+      Color: 255; 40; 40
+      Line Width: 0.04
+      Line Style: Billboards
+    - Class: rviz/Polygon
+      Name: Footprint (padded)
+      Enabled: true
+      Topic: /move_base/local_costmap/footprint
+      Color: 255; 200; 0
+    - Class: rviz/Pose
+      Name: Goal (/guided_nav/goal)
+      Enabled: true
+      Topic: /guided_nav/goal
+      Shape: Arrow
+      Color: 255; 0; 255
+      Shaft Length: 0.6
+      Shaft Radius: 0.06
+      Head Length: 0.3
+      Head Radius: 0.15
+    - Class: rviz/TF
+      Name: TF (tick to see the frames)
+      Enabled: false
+      Show Names: true
+      Marker Scale: 0.5
+  Enabled: true
+  Global Options:
+    Background Color: 48; 48; 48
+    Fixed Frame: odom
+    Frame Rate: 15
+  Name: root
+  Tools:
+    - Class: rviz/MoveCamera
+    - Class: rviz/Select
+    - Class: rviz/Measure
+  Value: true
+  Views:
+    Current:
+      Class: rviz/Orbit
+      Name: Current View
+      Target Frame: base_link
+      Distance: 7
+      Pitch: 0.7
+      Yaw: 3.14
+      Focal Point:
+        X: 0
+        Y: 0
+        Z: 0
+    Saved:
+      - Class: rviz/TopDownOrtho
+        Name: From above
+        Target Frame: base_link
+        Scale: 60
+        X: 0
+        Y: 0
+      - Class: rviz/Orbit
+        Name: Close to the robot
+        Target Frame: base_link
+        Distance: 2.5
+        Pitch: 0.45
+        Yaw: 3.9
+        Focal Point:
+          X: 0
+          Y: 0
+          Z: 0.3
+Window Geometry:
+  Height: 900
+  Width: 1400
+  X: 50
+  Y: 50

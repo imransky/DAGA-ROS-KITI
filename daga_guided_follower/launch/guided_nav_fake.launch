@@ -1,0 +1,100 @@
+<?xml version="1.0"?>
+<!--
+  HEADLESS KINEMATIC TEST of Option A (no Gazebo, no ArduRover SITL, no MATLAB):
+  sim_fake_fcu.py (unicycle + ray-cast LiDAR, answers like MAVROS / ArduRover GUIDED)
+  + the full navigation stack (move_base + DWA + DagaPathPlanner + supervisor + collision monitor
+  + bridge) + mock_matlab_bridge (NOT DAGA: a stand-in that answers the DAGA topics).
+
+  It only checks that the pieces work together. It is NOT a DAGA validation and NOT a
+  replacement for the Gazebo / SITL test (no wheel slip, no EKF, no ArduRover controller).
+
+  Run it on a SPARE ROS master so it can never clash with another launch on the VM:
+      export ROS_MASTER_URI=http://localhost:11411
+      roslaunch -p 11411 daga_guided_follower guided_nav_fake.launch
+  Watch:  rostopic echo /guided_nav/goal_status   /guided_nav/events   /sim_fake_fcu/clearance
+
+  Obstacle: a box obstacle_ahead_m in front of the rover after obstacle_trigger_travel_m of
+  driving in GUIDED (obstacle_ahead_m:=0 for a free run); obstacles:="[[e, n, sx, sy, yaw_deg]]"
+  for fixed boxes in local ENU (metres from the Map 1 reference cell).
+-->
+<launch>
+  <arg name="map_id" default="1"/>
+  <arg name="use_map" default="true"/>
+  <arg name="start_east" default="0.0"/>              <!-- Map 1 reference cell [49, 11] -->
+  <arg name="start_north" default="0.0"/>
+  <arg name="start_heading_deg" default="20.0"/>
+  <arg name="obstacle_ahead_m" default="3.0"/>
+  <arg name="obstacle_trigger_travel_m" default="2.0"/>
+  <arg name="obstacle_lateral_m" default="0.0"/>
+  <arg name="obstacle_size_m" default="0.6"/>
+  <arg name="obstacles" default="[]"/>
+
+  <arg name="mock_goal_row" default="2"/>
+  <arg name="mock_goal_col" default="29"/>
+  <!-- route_csv: replay a RECORDED DAGA route (mission record planned_path_initial.csv) instead of
+       the mock bridge; set start_east / start_north / start_heading_deg to the start of that route -->
+  <arg name="route_csv" default=""/>
+  <arg name="on_reroute" default="fail"/>             <!-- fail | ignore (the replay cannot replan) -->
+  <arg name="pose_rate" default="10.0"/>              <!-- Hz of the fake MAVROS pose (lower = a slow link) -->
+  <arg name="pose_delay_s" default="0.0"/>            <!-- latency of the fake pose (a slow link / a slow PC) -->
+
+  <arg name="cfg" default="$(find daga_guided_follower)/config/nav"/>   <!-- folder with the yaml files -->
+  <arg name="footprint_padding" default="0.0"/>
+  <arg name="nav_params" default="{}"/>
+  <arg name="dwa_params" default="{}"/>
+  <arg name="collision_params" default="{}"/>
+  <arg name="rviz" default="false"/>
+  <arg name="log_dir" default="$(env HOME)/.ros/guided_nav_fake"/>
+
+  <node pkg="daga_guided_follower" type="sim_fake_fcu.py" name="sim_fake_fcu" output="screen" required="true">
+    <param name="map_id" value="$(arg map_id)"/>
+    <param name="use_map" value="$(arg use_map)"/>
+    <param name="start_east" value="$(arg start_east)"/>
+    <param name="start_north" value="$(arg start_north)"/>
+    <param name="start_heading_deg" value="$(arg start_heading_deg)"/>
+    <param name="laser_x_m" value="0.10"/>
+    <param name="scan_frame" value="laser_link"/>
+    <param name="pose_rate" value="$(arg pose_rate)"/>
+    <param name="pose_delay_s" value="$(arg pose_delay_s)"/>
+    <param name="obstacle_ahead_m" value="$(arg obstacle_ahead_m)"/>
+    <param name="obstacle_trigger_travel_m" value="$(arg obstacle_trigger_travel_m)"/>
+    <param name="obstacle_lateral_m" value="$(arg obstacle_lateral_m)"/>
+    <param name="obstacle_size_m" value="$(arg obstacle_size_m)"/>
+    <rosparam param="obstacles" subst_value="true">$(arg obstacles)</rosparam>
+  </node>
+
+  <include file="$(find daga_guided_follower)/launch/include/guided_nav_stack.launch">
+    <arg name="scan_topic" value="/scan"/>
+    <arg name="lidar_frame" value="laser_link"/>
+    <arg name="lidar_x" value="0.10"/>
+    <arg name="lidar_z" value="0.33"/>
+    <arg name="scan_restamp" value="auto"/>             <!-- the fake LiDAR stamps like Gazebo -->
+    <arg name="cfg" value="$(arg cfg)"/>
+    <arg name="footprint_padding" value="$(arg footprint_padding)"/>
+    <arg name="nav_params" value="$(arg nav_params)"/>
+    <arg name="dwa_params" value="$(arg dwa_params)"/>
+    <arg name="collision_params" value="$(arg collision_params)"/>
+    <arg name="goal_status_mirror_topic" value="/daga_sim/goal_status"/>
+    <arg name="events_mirror_topic" value="/daga_sim/events"/>
+    <arg name="rviz" value="$(arg rviz)"/>
+  </include>
+
+  <node pkg="daga_guided_follower" type="sim_guided_starter.py" name="sim_guided_starter" output="screen">
+    <param name="wait_for_reroute_subscriber" value="true"/>
+  </node>
+
+  <node if="$(eval route_csv != '')" pkg="daga_guided_follower" type="sim_replay_route.py"
+        name="sim_replay_route" output="screen">
+    <param name="route_csv" value="$(arg route_csv)"/>
+    <param name="on_reroute" value="$(arg on_reroute)"/>
+  </node>
+
+  <node if="$(eval route_csv == '')" pkg="daga_simulation" type="mock_matlab_bridge.py" name="mock_matlab_bridge"
+        output="screen">
+    <param name="map_id" value="$(arg map_id)"/>
+    <rosparam param="goal_rc" subst_value="true">[$(arg mock_goal_row), $(arg mock_goal_col)]</rosparam>
+    <param name="start_from_rover_gps" value="true"/>
+    <param name="settle_s" value="2.0"/>
+    <param name="output_dir" value="$(arg log_dir)/mock_matlab"/>
+  </node>
+</launch>

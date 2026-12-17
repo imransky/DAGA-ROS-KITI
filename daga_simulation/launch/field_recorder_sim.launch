@@ -1,0 +1,64 @@
+<launch>
+  <!-- Simulate the FIELD ROUTE RECORDER in Gazebo: drive the SITL rover yourself with the keyboard
+       (like the RC on the real KITI), record the GPS track, get field waypoints, replay them.
+
+       Terminal 1:  roslaunch daga_simulation field_recorder_sim.launch route_name:=test1
+       Terminal 2:  rosrun daga_simulation keyboard_teleop_rc.py      (r = arm, w/s/a/d drive, m = mark, q = quit)
+       Stop+save:   rosservice call /field_recorder/stop   (or Ctrl+C in terminal 1)
+       Replay:      rosrun daga_simulation send_waypoint_mission.py results/field_routes/FOLDER  (add the from-rover option)
+                    (mission manager uploads it, sim_auto_starter arms + AUTO)
+       Live map:    http://localhost:8080
+       No DAGA/MATLAB, no mock, no obstacle. See FIELD_RECORDER.md. -->
+  <arg name="map_id" default="1"/>
+  <arg name="gui" default="true"/>
+  <arg name="start_row" default="49"/>
+  <arg name="start_col" default="11"/>
+  <arg name="heading_deg" default="-1"/>
+  <arg name="route_name" default="sim_route"/>
+  <arg name="autostart" default="true"/>
+  <arg name="min_spacing" default="5.0"/>
+  <arg name="max_spacing" default="10.0"/>
+  <!-- SITL GPS reports h_acc ~0.3 m (no RTK): accept 3D fixes in simulation -->
+  <arg name="quality" default="3d"/>
+  <arg name="out_dir" default="$(find daga_simulation)/results/field_routes"/>
+  <arg name="live_map" default="true"/>
+  <arg name="live_map_port" default="8080"/>
+  <!-- replay support: mission manager + sim_auto_starter (arm + AUTO after INITIAL_UPLOADED) -->
+  <arg name="replay" default="true"/>
+  <arg name="local_avoidance" default="false"/>
+  <arg name="mission_recorder" default="true"/>
+
+  <include file="$(find daga_simulation)/launch/gazebo_rover.launch">
+    <arg name="map_id" value="$(arg map_id)"/>
+    <arg name="gui" value="$(arg gui)"/>
+    <arg name="start_row" value="$(arg start_row)"/>
+    <arg name="start_col" value="$(arg start_col)"/>
+    <arg name="heading_deg" value="$(arg heading_deg)"/>
+  </include>
+
+  <include file="$(find daga_simulation)/launch/sitl_mavros.launch">
+    <arg name="map_id" value="$(arg map_id)"/>
+    <arg name="frame" value="gazebo-rover"/>
+  </include>
+
+  <include if="$(arg replay)" file="$(find daga_simulation)/launch/mission_manager.launch"/>
+  <node if="$(arg replay)" pkg="daga_simulation" type="sim_auto_starter.py" name="sim_auto_starter" output="screen">
+    <param name="wait_for_reroute_subscriber" value="false"/>
+    <param name="follow_route_start" value="false"/>
+    <param name="map_id" value="$(arg map_id)"/>
+  </node>
+  <node if="$(arg replay)" pkg="daga_simulation" type="goal_monitor.py" name="goal_monitor" output="screen"/>
+  <node if="$(arg mission_recorder)" pkg="daga_simulation" type="mission_recorder.py" name="mission_recorder" output="screen"/>
+  <node if="$(arg local_avoidance)" pkg="daga_simulation" type="local_avoidance.py" name="local_avoidance" output="screen"/>
+
+  <include file="$(find daga_simulation)/launch/field_route_recorder.launch">
+    <arg name="out_dir" value="$(arg out_dir)"/>
+    <arg name="route_name" value="$(arg route_name)"/>
+    <arg name="autostart" value="$(arg autostart)"/>
+    <arg name="min_spacing" value="$(arg min_spacing)"/>
+    <arg name="max_spacing" value="$(arg max_spacing)"/>
+    <arg name="quality" value="$(arg quality)"/>
+    <arg name="live_map" value="$(arg live_map)"/>
+    <arg name="live_map_port" value="$(arg live_map_port)"/>
+  </include>
+</launch>

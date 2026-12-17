@@ -1,0 +1,62 @@
+<?xml version="1.0"?>
+<!--
+  SIMULATION ONLY: the Gazebo world of the DAGA map and the simulated rover with the LOOK of the
+  real KITI. The counterpart of daga_simulation/launch/gazebo_rover.launch (same world, same
+  Gazebo settings, same start cell rules); only the spawner differs:
+
+      daga_simulation   spawn_rover.py            plain orange box rover
+      this file         sim_spawn_kiti_rover.py   the same vehicle, drawn with the parts of
+                                                  kiti_description (wheels do not turn on screen)
+
+  The vehicle itself (mass, wheels, friction, collision shapes, IMU, LiDAR, ArduPilot plugin) is
+  daga_simulation/models/kiti_rover_sim/model.sdf in both cases. The model name stays
+  kiti_rover_sim, so every other node works unchanged.
+
+  The spawner reads the URDF from /kiti_model/robot_description (set by kiti_model.launch).
+  Never include this file together with gazebo_rover.launch.
+-->
+<launch>
+  <arg name="map_id" default="1"/>
+  <arg name="gui" default="true"/>
+  <arg name="start_row" default="49"/>
+  <arg name="start_col" default="11"/>
+  <arg name="heading_deg" default="-1"/>  <!-- compass deg; -1 = face grid 'up' (-row) -->
+  <arg name="verbose" default="false"/>
+  <!-- where the URDF root sits in the simulator model frame (yaw_deg 180 turns the picture round) -->
+  <arg name="x" default="0.0"/>
+  <arg name="y" default="0.0"/>
+  <arg name="z" default="0.0"/>
+  <arg name="yaw_deg" default="0.0"/>
+  <!-- the simulated LiDAR: true = at the real mount (top front, where the picture shows it), metres
+       from the ground point under the middle axle; false = where the plain model has it (0.10, 0.33) -->
+  <arg name="lidar_move" default="true"/>
+  <arg name="lidar_x" default="0.196"/>
+  <arg name="lidar_y" default="0.0"/>
+  <arg name="lidar_z" default="0.645"/>
+  <arg name="on_error" default="plain"/>  <!-- plain: spawn the box rover if the picture fails | fail -->
+
+  <include file="$(find gazebo_ros)/launch/empty_world.launch">
+    <arg name="world_name" value="$(find daga_simulation)/worlds/map$(arg map_id).world"/>
+    <arg name="gui" value="$(arg gui)"/>
+    <arg name="paused" value="false"/>
+    <arg name="use_sim_time" value="false"/>
+    <arg name="verbose" value="$(arg verbose)"/>
+  </include>
+
+  <node pkg="daga_guided_follower" type="sim_spawn_kiti_rover.py" name="spawn_rover" output="screen">
+    <param name="map_id" value="$(arg map_id)"/>
+    <param name="start_row" value="$(arg start_row)"/>
+    <param name="start_col" value="$(arg start_col)"/>
+    <param name="heading_deg" value="$(arg heading_deg)"/>
+    <param name="urdf_param" value="/kiti_model/robot_description"/>
+    <param name="visual_x" value="$(arg x)"/>
+    <param name="visual_y" value="$(arg y)"/>
+    <param name="visual_z" value="$(arg z)"/>
+    <param name="visual_yaw_deg" value="$(arg yaw_deg)"/>
+    <param name="lidar_move" value="$(arg lidar_move)"/>
+    <param name="lidar_x" value="$(arg lidar_x)"/>
+    <param name="lidar_y" value="$(arg lidar_y)"/>
+    <param name="lidar_z" value="$(arg lidar_z)"/>
+    <param name="on_error" value="$(arg on_error)"/>
+  </node>
+</launch>

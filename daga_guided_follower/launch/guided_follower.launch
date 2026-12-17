@@ -1,0 +1,36 @@
+<?xml version="1.0"?>
+<!--
+  JETSON / HARDWARE: the GUIDED path follower only (daga_guided_follower).
+
+      roslaunch daga_guided_follower guided_follower.launch
+      roslaunch daga_guided_follower guided_follower.launch start_mavros:=true fcu_url:=/dev/ttyACM0:921600
+
+  Needs, running separately: MAVROS connected to the Pixhawk (or start_mavros:=true) and the
+  RPLIDAR driver publishing /scan. Then MATLAB: DAGA_initial_mission_ros, then
+  daga_ros_reroute_server_integrated (unchanged).
+
+  The operator arms and selects GUIDED (RC or GCS) after the route is accepted
+  (/daga/initial/status INITIAL_UPLOADED_<id>_N_<n>). The node never arms and never
+  selects AUTO; it selects HOLD at the end. Do NOT start daga_navigation's mission manager
+  or daga_simulation's local_avoidance at the same time (the node refuses to drive if it
+  sees them).
+
+  Tuning without editing the yaml: follower_params:="{v_max: 0.4, safety_margin_m: 0.1}"
+-->
+<launch>
+  <arg name="config" default="$(find daga_guided_follower)/config/follower.yaml"/>
+  <arg name="follower_params" default="{}"/>
+  <arg name="start_mavros" default="false"/>
+  <arg name="fcu_url" default="/dev/ttyACM0:921600"/>
+  <arg name="gcs_url" default=""/>
+
+  <include if="$(arg start_mavros)" file="$(find mavros)/launch/apm.launch">
+    <arg name="fcu_url" value="$(arg fcu_url)"/>
+    <arg name="gcs_url" value="$(arg gcs_url)"/>
+  </include>
+
+  <node pkg="daga_guided_follower" type="guided_follower_node.py" name="guided_follower" output="screen">
+    <rosparam command="load" file="$(arg config)"/>
+    <rosparam subst_value="true">$(arg follower_params)</rosparam>
+  </node>
+</launch>

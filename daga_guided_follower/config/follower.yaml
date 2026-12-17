@@ -1,0 +1,122 @@
+# daga_guided_follower - parameters of guided_follower_node.py (loaded into the node's ~ namespace).
+# Defaults = the values in src/daga_guided_follower/follower_core.py; tuned in the offline test
+# (scripts/offline_follow_test.py) only, NOT yet in Gazebo/SITL and NOT on the real KITI.
+
+# ---------------- loop / speeds ----------------
+rate: 10.0                 # Hz control loop (scan is 10 Hz)
+v_max: 0.5                 # m/s; ArduRover clamps GUIDED speed to WP_SPEED (0.5 in the sim)
+w_max: 1.0                 # rad/s; below ATC_STR_RAT_MAX
+v_min: 0.10                # m/s while driving (not at the goal)
+
+# ---------------- inputs (all from MAVROS = Pixhawk EKF3) ----------------
+pose_topic: /mavros/local_position/pose     # x, y, yaw (ENU, EKF origin)
+odom_topic: /mavros/local_position/odom     # measured speed / yaw rate (body frame)
+fix_topic: /mavros/global_position/global   # EKF lat/lon (reroute request, origin pairing)
+origin_topic: /mavros/global_position/gp_origin
+scan_topic: /scan
+pose_source: local         # local = local_position/pose ; global = lat/lon converted (fallback)
+origin_mode: auto          # auto: gp_origin (requested from the FCU), else fix - local pose after origin_wait_s
+origin_wait_s: 3.0
+route_origin_timeout_s: 15.0
+delay_compensation: true   # predict the pose forward by its timestamp age (<= max_delay_comp_s)
+max_delay_comp_s: 0.25
+pose_timeout_s: 0.5        # pose older than this -> v = 0 (stays GUIDED), resumes when fresh
+scan_timeout_s: 0.5        # same for the LiDAR
+
+# ---------------- LiDAR (RPLIDAR A3) ----------------
+laser_x_m: 0.10            # sim mount; the real KITI mount is not measured yet (open question)
+laser_y_m: 0.0
+laser_yaw_offset_deg: 0.0
+laser_upside_down: false
+scan_use_max_m: 4.0
+scan_voxel_m: 0.05
+
+# ---------------- route ----------------
+densify_step_m: 0.10
+curv_window_m: 1.0
+search_back_m: 0.5
+search_fwd_m: 3.0
+wp_reached_m: 0.5          # waypoint passed (progress events)
+goal_tolerance_m: 0.35     # goal reached -> v = 0, HOLD, GOAL_REACHED (no disarm)
+goal_pass_tolerance_m: 0.8 # ... or end of path passed within this distance
+
+# ---------------- pure pursuit ----------------
+lookahead_base_m: 0.8      # L = L0 + k * v, clipped
+lookahead_gain_s: 1.0
+lookahead_min_m: 0.6
+lookahead_max_m: 2.0
+a_lat_max: 0.3             # m/s^2, speed in curves v <= sqrt(a_lat / |kappa|)
+goal_decel: 0.25           # m/s^2, slow down before the goal
+v_min_goal: 0.08
+cte_slow_gain: 0.5
+rotate_in_place_deg: 60.0  # lookahead this far off the nose -> turn in place (skid steer)
+rotate_gain: 1.5
+rotate_w_min: 0.3
+
+# ---------------- DWA ----------------
+acc_v: 0.5                 # output ramp per control period (and DWA window)
+dec_v: 1.0
+acc_w: 2.0
+window_time_s: 0.5         # DWA window evaluated over this time
+v_samples: 7
+w_samples: 15
+horizon_s: 2.0
+sim_dt: 0.2
+robot_radius_m: 0.43       # circle around the rover centre (sim footprint corner 0.41 m)
+safety_margin_m: 0.0       # extra clearance; the 1 ft rule (decision A1) is NOT applied yet
+escape_floor_m: 0.32
+min_forward_v: 0.08
+clear_cap_m: 1.5
+path_norm_m: 1.0
+passthrough_clear_m: 1.0   # reference trajectory this clear -> pure pursuit unchanged
+track_weights: {ref: 3.0, path: 1.0, heading: 0.3, clear: 0.5, speed: 0.1, progress: 0.0}
+avoid_weights: {ref: 0.0, path: 0.2, heading: 1.0, clear: 0.4, speed: 0.3, progress: 0.3}
+
+# ---------------- obstacle on the path (AVOID) ----------------
+robot_half_width_m: 0.30
+corridor_margin_m: 0.15    # corridor +-0.45 m along the path ahead (same as local_avoidance.py)
+avoid_trigger_m: 2.5
+exit_clear_s: 1.0
+rejoin_after_m: 1.2        # rejoin the path this far beyond the last blocking point
+gap_half_width_m: 0.50
+gap_lookahead_m: 3.0
+avoid_v_max: 0.4
+
+# ---------------- recovery ----------------
+recover_after_s: 1.0
+recover_v: -0.15
+recover_s: 2.0
+max_recoveries: 2
+rover_half_length_m: 0.30
+give_up_s: 3.0
+
+# ---------------- DAGA reroute hook ----------------
+progress_m: 0.3
+no_progress_timeout_s: 12.0  # less than progress_m along the path for this long -> request
+max_avoid_s: 30.0
+max_cte_m: 4.0               # farther than this from the path -> request
+reroute_cooldown_s: 10.0
+reroute_timeout_s: 90.0      # no route from MATLAB -> FAILED + HOLD
+max_reroutes: 0              # 0 = no cap (same as today; decision A2 is open)
+blocker_corridor_m: 0.6
+blocker_lookahead_m: 4.0
+front_sector_deg: 35.0
+front_blocker_range_m: 2.5
+obstacle_center_offset_m: 1.0  # reported obstacle centre = LiDAR hit + this (daga_matlab launches use 1.0)
+obstacle_radius_m: 1.0
+
+# ---------------- obstacle on the goal ----------------
+goal_block_radius_m: 0.6
+goal_block_min_points: 3
+goal_block_persist_s: 0.5
+goal_stop_clear_m: 1.8
+goal_approach_v: 0.25
+goal_approach_max_s: 30.0
+
+# ---------------- safety / outputs ----------------
+conflicting_nodes: [/daga_mission_manager, /local_avoidance]
+set_hold_at_end: true
+publish_when_not_guided: false
+status_rate: 2.0
+goal_status_mirror_topic: ''   # sim launch: /daga_sim/goal_status (live map, mission recorder, mock bridge)
+events_mirror_topic: ''        # sim launch: /daga_sim/events

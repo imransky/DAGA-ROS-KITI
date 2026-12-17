@@ -1,0 +1,7 @@
+<library path="lib/libdaga_path_planner">
+  <class name="daga_guided_follower/DagaPathPlanner" type="daga_guided_follower::DagaPathPlanner"
+         base_class_type="nav_core::BaseGlobalPlanner">
+    <description>Hands the DAGA (MATLAB) route to move_base's local planner. It plans nothing:
+      DAGA is the only global planner.</description>
+  </class>
+</library>

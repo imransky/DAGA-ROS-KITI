@@ -1,0 +1,299 @@
+<?xml version="1.0"?>
+<!--
+  kiti_look.urdf : the LOOK of the real KITI for Gazebo and RViz (daga_guided_follower v0.3.3,
+  logo on the two side walls since v0.3.5, colours as in the two pictures since v0.3.6).
+  DISPLAY ONLY: one link, visuals only. No mass, no collision, no joint, no sensor, no plugin.
+
+  Made on 2026-12-16 from the part-by-part STL files the user put in kiti_description/meshes
+  (23 files, millimetres) and from kiti_description/urdf/kiti.xacro, whose own nine mesh files
+  (base_link.stl, old_component__*.stl) do not exist.
+
+  base_link = the root frame of kiti.xacro: origin on the ground under the middle axle, on the
+  centre line, +X forward, +Y left, +Z up.
+
+  The STL files are not in one common frame. Each <origin> below takes a part from the frame of
+  its file to base_link:
+    frame A  body shell, front band, bumpers, back lights, flag holder, flag, and the lower front
+             light of the left side. These eleven files fit each other as they are. Their front
+             is at -X, their centre line at y = -209 mm.
+             x: the axle holes of the chassis are at -296.5 / -93.3 / +109.9 mm, kiti.xacro has
+                the wheels at +0.2032 / 0 / -0.2032 m  ->  x_base = -(x + 93.3 mm)
+             z: the body (underside 136.9 mm) stands on the chassis (top 104.2 mm above the
+                ground)  ->  z_base = z - 32.7 mm
+    frame B  the three top cover parts, drawn upside down in their files (turned round X here).
+             The cover ring stands on the body rim (600 mm in frame A), flush with its tab.
+    frame C  chassis. Axle 28 mm under its top, axle height 76.8 mm (kiti.xacro).
+    frame G  LiDAR mount: its sloped underside lies on the sloped front cover; x from the LiDAR
+             of kiti.xacro (0.196 m ahead of the middle axle). The camera plate sits behind the
+             middle slot of the front band.
+  The heights of the cover and of the LiDAR mount are worked out from how the parts fit, not
+  measured on the robot: good to about 1.5 cm.
+
+  Drawn as plain cylinders because there is no STL file for them: the LiDAR itself (RPLIDAR A3
+  size, 76 x 41 mm) and the flag pole.
+  The six wheels (positions and radius from kiti.xacro) have no STL file either. Since v0.3.6
+  they are honeycomb tyres as on the robot (asked for on 2026-12-16): a tyre with two rows of
+  round holes in each side wall (visuals wheel_*, dark grey rubber; the inside of the holes is
+  its own black part, holes_*, because without shadows a hole would look like the wall round it)
+  on a dished hub (visuals hub_*), all made by scripts/kiti_wheel_make.py in the frame of one
+  wheel (axle along Y, metres) and shown six times. Their size is that of the cylinders they replace: radius 0.0768 m, width 0.045 m.
+  Not drawn, because their place on the robot is not known: Back_light_glass_mount_12_left /
+  _Right, Front_shaft_18, Middle_shaft_19. The GNSS antenna has no file.
+
+  Colours (v0.3.6, 2026-12-16) follow the two pictures of the robot in kiti_description:
+  Figure 1.jpg (front and right side) and One.3.24.jpg (front and left side).
+    blue    the top cover, the front light and camera band, and a band round the LOWER part of
+            the body shell (the same blue in both pictures)
+    grey    the body shell above that band, the wall of the wheel recess, and both bumpers
+    dark    the two lower front lights, the chassis; black wheels, LiDAR and flag holder
+  The lower band is not a part of its own: it is the lower part of the two shell files, and an
+  STL file has one colour. So the blue is a thin part of its own, lying on the shell like paint
+  (visual paint_lower_band, 1 mm off the shell, written in base_link by
+  scripts/kiti_paint_make.py, so its <origin> is zero). The shell files are still drawn whole.
+  At the front the band reaches from the bumper up to the line that is drawn in the shell under
+  the two lower lights; on the sides it is the stripe between the wheel recess and the height of
+  the lights' outer tips (z 0.222 m), and it goes down to the lower edge before and behind the
+  recess. The REAR is on neither picture: there the band is drawn like at the front (assumed).
+  The two lower front lights are Front_bottom_13_right (the left side of the robot: the file
+  names are as seen from the front) and Front_bottom_13_left. The left file is the mirror image
+  of the right one through z = 0 of its frame, so it is turned round Y here. Both sit in the
+  openings of the shell, 2 mm proud of it.
+
+  KITI logo (v0.3.5, asked for on 2026-12-16): visuals logo_left and logo_right, one on the
+  middle of each side wall. The drawn logo is 0.16 m long and 0.08 m high. It has no background:
+  each plate is made of 2 mm squares, and only the squares that hold a piece of the logo exist.
+  Where the logo file (kiti_description/Kiti-Logo.png) is see-through there is no plate, so the
+  body itself is seen there. The plates lie on the wall like a sticker, 2 mm off it, and carry
+  the picture meshes/kiti_logo.png: the logo with its see-through channel, and the colour of the
+  body part behind it (Body_rear_02) under the soft edges of the letters.
+  The plate files are written in base_link by scripts/kiti_logo_make.py, so their <origin> is
+  zero: to move or resize the logo, or after a new body colour, run that tool again, do not edit
+  the origin (the plates follow the bend of the wall).
+  They have no <material> on purpose: the files bring their own picture, and a colour given here
+  would be put in its place in Gazebo.
+-->
+<robot name="kiti_look">
+  <material name="kiti_body"><color rgba="0.8 0.8 0.78 1"/></material>
+  <material name="kiti_blue"><color rgba="0.04 0.56 0.83 1"/></material>
+  <material name="kiti_dark"><color rgba="0.22 0.22 0.24 1"/></material>
+  <material name="kiti_tyre"><color rgba="0.17 0.17 0.18 1"/></material>
+  <material name="kiti_black"><color rgba="0.06 0.06 0.06 1"/></material>
+  <material name="kiti_red"><color rgba="0.7 0.08 0.08 1"/></material>
+  <material name="kiti_green"><color rgba="0.42 0.66 0.1 1"/></material>
+  <material name="kiti_metal"><color rgba="0.62 0.64 0.66 1"/></material>
+  <material name="kiti_mount"><color rgba="0.74 0.75 0.76 1"/></material>
+  <link name="base_link">
+    <visual name="Front_part_01">
+      <origin xyz="-0.0933 -0.209 -0.0327" rpy="0 0 3.141593"/>
+      <geometry><mesh filename="package://kiti_description/meshes/Front_part_01.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="kiti_body"/>
+    </visual>
+    <visual name="Body_rear_02">
+      <origin xyz="-0.0933 -0.209 -0.0327" rpy="0 0 3.141593"/>
+      <geometry><mesh filename="package://kiti_description/meshes/Body_rear_02.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="kiti_body"/>
+    </visual>
+    <visual name="Front_LightCamera_mount_03">
+      <origin xyz="-0.0933 -0.209 -0.0327" rpy="0 0 3.141593"/>
+      <geometry><mesh filename="package://kiti_description/meshes/Front_LightCamera_mount_03.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="kiti_blue"/>
+    </visual>
+    <visual name="Front_bamper">
+      <origin xyz="-0.0933 -0.209 -0.0327" rpy="0 0 3.141593"/>
+      <geometry><mesh filename="package://kiti_description/meshes/Front_bamper.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="kiti_body"/>
+    </visual>
+    <visual name="Rear_bamper_09">
+      <origin xyz="-0.0933 -0.209 -0.0327" rpy="0 0 3.141593"/>
+      <geometry><mesh filename="package://kiti_description/meshes/Rear_bamper_09.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="kiti_body"/>
+    </visual>
+    <!-- the two lower front lights, in the openings of the shell (file names: as seen from the front) -->
+    <visual name="Front_bottom_13_right">
+      <origin xyz="-0.0933 -0.209 -0.0327" rpy="0 0 3.141593"/>
+      <geometry><mesh filename="package://kiti_description/meshes/Front_bottom_13_right.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="kiti_dark"/>
+    </visual>
+    <visual name="Front_bottom_13_left">
+      <origin xyz="-0.0933 0.209 -0.0327" rpy="0 3.141593 0"/>
+      <geometry><mesh filename="package://kiti_description/meshes/Front_bottom_13_left.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="kiti_dark"/>
+    </visual>
+    <visual name="Back_light_11_left">
+      <origin xyz="-0.0933 -0.209 -0.0327" rpy="0 0 3.141593"/>
+      <geometry><mesh filename="package://kiti_description/meshes/Back_light_11_left.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="kiti_red"/>
+    </visual>
+    <visual name="Back_light_11_right">
+      <origin xyz="-0.0933 -0.209 -0.0327" rpy="0 0 3.141593"/>
+      <geometry><mesh filename="package://kiti_description/meshes/Back_light_11_right.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="kiti_red"/>
+    </visual>
+    <visual name="Antena_mount_bottom_16">
+      <origin xyz="-0.0933 -0.209 -0.0327" rpy="0 0 3.141593"/>
+      <geometry><mesh filename="package://kiti_description/meshes/Antena_mount_bottom_16.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="kiti_black"/>
+    </visual>
+    <visual name="Antena_holder_cap">
+      <origin xyz="-0.0933 -0.209 -0.0327" rpy="0 0 3.141593"/>
+      <geometry><mesh filename="package://kiti_description/meshes/Antena_holder_cap.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="kiti_black"/>
+    </visual>
+    <visual name="Flag_17">
+      <origin xyz="-0.0933 -0.209 -0.0327" rpy="0 0 3.141593"/>
+      <geometry><mesh filename="package://kiti_description/meshes/Flag_17.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="kiti_green"/>
+    </visual>
+    <visual name="Cover_front_04">
+      <origin xyz="-0.0933 0.009 0.0533" rpy="0 3.141593 0"/>
+      <geometry><mesh filename="package://kiti_description/meshes/Cover_front_04.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="kiti_blue"/>
+    </visual>
+    <visual name="Cover_rear_05">
+      <origin xyz="-0.0933 0.009 0.0533" rpy="0 3.141593 0"/>
+      <geometry><mesh filename="package://kiti_description/meshes/Cover_rear_05.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="kiti_blue"/>
+    </visual>
+    <visual name="CoverToBodyMount_06">
+      <origin xyz="-0.0933 0.009 0.0533" rpy="0 3.141593 0"/>
+      <geometry><mesh filename="package://kiti_description/meshes/CoverToBodyMount_06.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="kiti_blue"/>
+    </visual>
+    <visual name="Chesis_07">
+      <origin xyz="-0.0933 -0.00855 0.1048" rpy="0 0 3.141593"/>
+      <geometry><mesh filename="package://kiti_description/meshes/Chesis_07.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="kiti_dark"/>
+    </visual>
+    <visual name="Lidar_mount_14">
+      <origin xyz="0.3099 0.24 0.1183" rpy="0 0 3.141593"/>
+      <geometry><mesh filename="package://kiti_description/meshes/Lidar_mount_14.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="kiti_mount"/>
+    </visual>
+    <visual name="Lidar_mount_top_15">
+      <origin xyz="0.3099 0.24 0.1183" rpy="0 0 3.141593"/>
+      <geometry><mesh filename="package://kiti_description/meshes/Lidar_mount_top_15.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="kiti_dark"/>
+    </visual>
+    <visual name="Front_camera_mount_10">
+      <origin xyz="0.3099 0.24 0.1038" rpy="0 0 3.141593"/>
+      <geometry><mesh filename="package://kiti_description/meshes/Front_camera_mount_10.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="kiti_dark"/>
+    </visual>
+    <!-- parts without an STL file of the user: honeycomb wheels made by this package, two plain cylinders -->
+    <visual name="wheel_left_front">
+      <origin xyz="0.2032 0.256 0.0768" rpy="0 0 0"/>
+      <geometry><mesh filename="package://daga_guided_follower/meshes/kiti_wheel_tire.stl"/></geometry>
+      <material name="kiti_tyre"/>
+    </visual>
+    <visual name="holes_left_front">
+      <origin xyz="0.2032 0.256 0.0768" rpy="0 0 0"/>
+      <geometry><mesh filename="package://daga_guided_follower/meshes/kiti_wheel_holes.stl"/></geometry>
+      <material name="kiti_black"/>
+    </visual>
+    <visual name="hub_left_front">
+      <origin xyz="0.2032 0.256 0.0768" rpy="0 0 0"/>
+      <geometry><mesh filename="package://daga_guided_follower/meshes/kiti_wheel_hub.stl"/></geometry>
+      <material name="kiti_dark"/>
+    </visual>
+    <visual name="wheel_left_middle">
+      <origin xyz="0 0.256 0.0768" rpy="0 0 0"/>
+      <geometry><mesh filename="package://daga_guided_follower/meshes/kiti_wheel_tire.stl"/></geometry>
+      <material name="kiti_tyre"/>
+    </visual>
+    <visual name="holes_left_middle">
+      <origin xyz="0 0.256 0.0768" rpy="0 0 0"/>
+      <geometry><mesh filename="package://daga_guided_follower/meshes/kiti_wheel_holes.stl"/></geometry>
+      <material name="kiti_black"/>
+    </visual>
+    <visual name="hub_left_middle">
+      <origin xyz="0 0.256 0.0768" rpy="0 0 0"/>
+      <geometry><mesh filename="package://daga_guided_follower/meshes/kiti_wheel_hub.stl"/></geometry>
+      <material name="kiti_dark"/>
+    </visual>
+    <visual name="wheel_left_rear">
+      <origin xyz="-0.2032 0.256 0.0768" rpy="0 0 0"/>
+      <geometry><mesh filename="package://daga_guided_follower/meshes/kiti_wheel_tire.stl"/></geometry>
+      <material name="kiti_tyre"/>
+    </visual>
+    <visual name="holes_left_rear">
+      <origin xyz="-0.2032 0.256 0.0768" rpy="0 0 0"/>
+      <geometry><mesh filename="package://daga_guided_follower/meshes/kiti_wheel_holes.stl"/></geometry>
+      <material name="kiti_black"/>
+    </visual>
+    <visual name="hub_left_rear">
+      <origin xyz="-0.2032 0.256 0.0768" rpy="0 0 0"/>
+      <geometry><mesh filename="package://daga_guided_follower/meshes/kiti_wheel_hub.stl"/></geometry>
+      <material name="kiti_dark"/>
+    </visual>
+    <visual name="wheel_right_front">
+      <origin xyz="0.2032 -0.256 0.0768" rpy="0 0 0"/>
+      <geometry><mesh filename="package://daga_guided_follower/meshes/kiti_wheel_tire.stl"/></geometry>
+      <material name="kiti_tyre"/>
+    </visual>
+    <visual name="holes_right_front">
+      <origin xyz="0.2032 -0.256 0.0768" rpy="0 0 0"/>
+      <geometry><mesh filename="package://daga_guided_follower/meshes/kiti_wheel_holes.stl"/></geometry>
+      <material name="kiti_black"/>
+    </visual>
+    <visual name="hub_right_front">
+      <origin xyz="0.2032 -0.256 0.0768" rpy="0 0 0"/>
+      <geometry><mesh filename="package://daga_guided_follower/meshes/kiti_wheel_hub.stl"/></geometry>
+      <material name="kiti_dark"/>
+    </visual>
+    <visual name="wheel_right_middle">
+      <origin xyz="0 -0.256 0.0768" rpy="0 0 0"/>
+      <geometry><mesh filename="package://daga_guided_follower/meshes/kiti_wheel_tire.stl"/></geometry>
+      <material name="kiti_tyre"/>
+    </visual>
+    <visual name="holes_right_middle">
+      <origin xyz="0 -0.256 0.0768" rpy="0 0 0"/>
+      <geometry><mesh filename="package://daga_guided_follower/meshes/kiti_wheel_holes.stl"/></geometry>
+      <material name="kiti_black"/>
+    </visual>
+    <visual name="hub_right_middle">
+      <origin xyz="0 -0.256 0.0768" rpy="0 0 0"/>
+      <geometry><mesh filename="package://daga_guided_follower/meshes/kiti_wheel_hub.stl"/></geometry>
+      <material name="kiti_dark"/>
+    </visual>
+    <visual name="wheel_right_rear">
+      <origin xyz="-0.2032 -0.256 0.0768" rpy="0 0 0"/>
+      <geometry><mesh filename="package://daga_guided_follower/meshes/kiti_wheel_tire.stl"/></geometry>
+      <material name="kiti_tyre"/>
+    </visual>
+    <visual name="holes_right_rear">
+      <origin xyz="-0.2032 -0.256 0.0768" rpy="0 0 0"/>
+      <geometry><mesh filename="package://daga_guided_follower/meshes/kiti_wheel_holes.stl"/></geometry>
+      <material name="kiti_black"/>
+    </visual>
+    <visual name="hub_right_rear">
+      <origin xyz="-0.2032 -0.256 0.0768" rpy="0 0 0"/>
+      <geometry><mesh filename="package://daga_guided_follower/meshes/kiti_wheel_hub.stl"/></geometry>
+      <material name="kiti_dark"/>
+    </visual>
+    <visual name="lidar_rplidar_a3">
+      <origin xyz="0.196 0 0.6452" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.038" length="0.041"/></geometry>
+      <material name="kiti_black"/>
+    </visual>
+    <visual name="flag_pole">
+      <origin xyz="0.1677 -0.2335 0.8113" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.005" length="0.568"/></geometry>
+      <material name="kiti_metal"/>
+    </visual>
+    <!-- the blue of the lower band, as paint on the shell: see the note at the top, made by scripts/kiti_paint_make.py -->
+    <visual name="paint_lower_band">
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="package://daga_guided_follower/meshes/kiti_paint_lower_band.stl"/></geometry>
+      <material name="kiti_blue"/>
+    </visual>
+    <!-- the KITI logo on both side walls: see the note at the top, made by scripts/kiti_logo_make.py -->
+    <visual name="logo_left">
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="package://daga_guided_follower/meshes/kiti_logo_left.dae"/></geometry>
+    </visual>
+    <visual name="logo_right">
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="package://daga_guided_follower/meshes/kiti_logo_right.dae"/></geometry>
+    </visual>
+  </link>
+</robot>

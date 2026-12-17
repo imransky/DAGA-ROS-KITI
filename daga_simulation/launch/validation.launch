@@ -1,0 +1,42 @@
+<?xml version="1.0"?>
+<!-- Unattended Ubuntu-only plumbing validation (Mode B with the MOCK bridge, NOT DAGA):
+     mock initial route -> MAVROS upload -> arm+AUTO -> physical obstacle -> LiDAR/stuck
+     -> 8-value request -> mock reroute -> mission replacement -> AUTO -> goal.
+     roslaunch ends when validate_simulation.py finishes (report in daga_simulation/results/validation_runs/run_*). -->
+<launch>
+  <arg name="map_id" default="1"/>
+  <arg name="gui" default="true"/>
+  <arg name="start_row" default="49"/>
+  <arg name="start_col" default="11"/>
+  <arg name="goal_row" default="2"/>
+  <arg name="goal_col" default="29"/>
+  <arg name="spawn_obstacle" default="true"/>
+  <arg name="obstacle_ahead_m" default="3.0"/>
+  <arg name="obstacle_trigger_travel_m" default="2.0"/>
+  <arg name="record" default="true"/>
+  <!-- 1.0 = obstacle_radius: report the obstacle centre 1 m beyond the LiDAR hit.
+       0.0 reproduces original v2.2 (can box the DAGA start in when pinned). -->
+  <arg name="obstacle_center_offset_m" default="1.0"/>
+  <arg name="validate_timeout" default="900"/>
+  <arg name="log_dir" default="$(env HOME)/.ros/daga_sim"/>
+  <arg name="results_dir" default="$(find daga_simulation)/results"/>
+  <include file="$(find daga_simulation)/launch/daga_full_sim.launch">
+    <arg name="map_id" value="$(arg map_id)"/>
+    <arg name="gui" value="$(arg gui)"/>
+    <arg name="start_row" value="$(arg start_row)"/>
+    <arg name="start_col" value="$(arg start_col)"/>
+    <arg name="mock_matlab" value="true"/>
+    <arg name="obstacle_center_offset_m" value="$(arg obstacle_center_offset_m)"/>
+    <arg name="mock_goal_row" value="$(arg goal_row)"/>
+    <arg name="mock_goal_col" value="$(arg goal_col)"/>
+    <arg name="sim_auto_start" value="true"/>
+    <arg name="spawn_obstacle" value="$(arg spawn_obstacle)"/>
+    <arg name="obstacle_ahead_m" value="$(arg obstacle_ahead_m)"/>
+    <arg name="obstacle_trigger_travel_m" value="$(arg obstacle_trigger_travel_m)"/>
+    <arg name="record" value="$(arg record)"/>
+    <arg name="validate" value="true"/>
+    <arg name="validate_timeout" value="$(arg validate_timeout)"/>
+    <arg name="log_dir" value="$(arg log_dir)"/>
+    <arg name="results_dir" value="$(arg results_dir)"/>
+  </include>
+</launch>

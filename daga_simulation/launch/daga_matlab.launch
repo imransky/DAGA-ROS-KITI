@@ -1,0 +1,114 @@
+<?xml version="1.0"?>
+<!--
+  ONE COMMAND for the full DAGA v2.2 loop with the REAL MATLAB DAGA (Mode B):
+
+      roslaunch daga_simulation daga_matlab.launch            (Map 1)
+      roslaunch daga_simulation daga_matlab.launch map_id:=2
+
+  Then in MATLAB (Windows):  DAGA_initial_mission_ros  (click START and GOAL freely;
+                                                       START must be a free cell)
+                       then  daga_ros_reroute_server_integrated
+
+  What happens on the Ubuntu side (all automatic, SIMULATION ONLY helpers):
+    * Gazebo world + KITI rover + ArduRover 4.4.0 SITL + MAVROS + daga_mission_manager
+    * initial route from MATLAB -> MAVROS upload (INITIAL_UPLOADED)
+    * the Gazebo rover is moved to the route's first waypoint (= the START clicked
+      in MATLAB), facing the second waypoint; arming waits until MAVROS reports it
+    * waits until the MATLAB reroute server subscribes to /daga/reroute/request,
+      then arms + AUTO (sim_auto_starter) and places a blocking obstacle 3 m ahead
+    * LiDAR stuck detection -> 8-value request -> MATLAB DAGA -> replacement mission
+    * validator writes daga_simulation/results/validation_runs/run_<time>/report.md; Gazebo stays open
+      (Ctrl+C to stop)
+
+  obstacle_center_offset_m:=1.0 is the simulation opt-in that keeps the rover's own
+  grid cell outside the DAGA obstacle patch (with 0.0, the original v2.2 estimate,
+  DAGA reported "Stage 1 did not find a route" on Map 1). Override with
+  obstacle_center_offset_m:=0.0 to reproduce the original behaviour.
+-->
+<launch>
+  <arg name="map_id" default="1"/>
+  <arg name="gui" default="true"/>
+  <arg name="start_row" default="49"/>
+  <arg name="start_col" default="11"/>
+  <arg name="obstacle_center_offset_m" default="1.0"/>
+  <arg name="spawn_obstacle" default="true"/>
+  <arg name="obstacle_ahead_m" default="3.0"/>
+  <arg name="record" default="true"/>
+  <arg name="validate" default="true"/>
+  <arg name="validate_required" default="false"/>
+  <arg name="validate_timeout" default="1800"/>
+  <!-- for an Ubuntu-only test without MATLAB: mock_matlab:=true (NOT DAGA) -->
+  <arg name="mock_matlab" default="false"/>
+  <arg name="mock_start_row" default="$(arg start_row)"/>
+  <arg name="mock_start_col" default="$(arg start_col)"/>
+  <arg name="mock_goal_row" default="2"/>
+  <arg name="mock_goal_col" default="29"/>
+  <!-- move the rover to the MATLAB START before arming -->
+  <!-- false: goal-only missions start at the rover (no teleport). true: legacy click-START -->
+  <arg name="follow_route_start" default="false"/>
+  <!-- goal-only missions: START = rover GPS (mock), list of goals, obstacle per mission -->
+  <arg name="start_from_rover_gps" default="true"/>
+  <arg name="mock_goals" default="[]"/>
+  <arg name="obstacle_each_mission" default="false"/>
+  <arg name="obstacle_at_waypoint" default=""/>
+  <arg name="skip_blocked_waypoints" default="false"/>
+  <arg name="local_avoidance" default="false"/>
+  <arg name="stuck_speed" default="0.05"/>
+  <arg name="obstacle_shape" default="box"/>
+  <arg name="obstacle_params" default="{}"/>
+  <arg name="avoid_params" default="{}"/>
+  <arg name="live_map" default="true"/>
+  <arg name="goal_monitor" default="true"/>
+  <arg name="mission_recorder" default="true"/>
+  <arg name="results_dir" default="$(find daga_simulation)/results"/>
+  <arg name="missions_dir" default="$(arg results_dir)/missions"/>
+  <arg name="u_depth_m" default="1.0"/>
+  <arg name="u_inner_width_m" default="1.4"/>
+  <arg name="avoidance_method" default="dwa"/>
+  <arg name="obstacle_size_m" default="0.6"/>
+  <arg name="obstacle_width_m" default="$(arg obstacle_size_m)"/>
+  <arg name="expect_reroute" default="$(arg spawn_obstacle)"/>
+
+  <include file="$(find daga_simulation)/launch/daga_full_sim.launch">
+    <arg name="map_id" value="$(arg map_id)"/>
+    <arg name="gui" value="$(arg gui)"/>
+    <arg name="start_row" value="$(arg start_row)"/>
+    <arg name="start_col" value="$(arg start_col)"/>
+    <arg name="mock_matlab" value="$(arg mock_matlab)"/>
+    <arg name="mock_start_row" value="$(arg mock_start_row)"/>
+    <arg name="mock_start_col" value="$(arg mock_start_col)"/>
+    <arg name="mock_goal_row" value="$(arg mock_goal_row)"/>
+    <arg name="mock_goal_col" value="$(arg mock_goal_col)"/>
+    <arg name="follow_route_start" value="$(arg follow_route_start)"/>
+    <arg name="start_from_rover_gps" value="$(arg start_from_rover_gps)"/>
+    <arg name="mock_goals" value="$(arg mock_goals)"/>
+    <arg name="obstacle_each_mission" value="$(arg obstacle_each_mission)"/>
+    <arg name="obstacle_at_waypoint" value="$(arg obstacle_at_waypoint)"/>
+    <arg name="skip_blocked_waypoints" value="$(arg skip_blocked_waypoints)"/>
+    <arg name="local_avoidance" value="$(arg local_avoidance)"/>
+    <arg name="stuck_speed" value="$(arg stuck_speed)"/>
+    <arg name="avoidance_method" value="$(arg avoidance_method)"/>
+    <arg name="obstacle_size_m" value="$(arg obstacle_size_m)"/>
+    <arg name="obstacle_width_m" value="$(arg obstacle_width_m)"/>
+    <arg name="obstacle_shape" value="$(arg obstacle_shape)"/>
+    <arg name="obstacle_params" value="$(arg obstacle_params)"/>
+    <arg name="avoid_params" value="$(arg avoid_params)"/>
+    <arg name="live_map" value="$(arg live_map)"/>
+    <arg name="goal_monitor" value="$(arg goal_monitor)"/>
+    <arg name="mission_recorder" value="$(arg mission_recorder)"/>
+    <arg name="missions_dir" value="$(arg missions_dir)"/>
+    <arg name="results_dir" value="$(arg results_dir)"/>
+    <arg name="u_depth_m" value="$(arg u_depth_m)"/>
+    <arg name="u_inner_width_m" value="$(arg u_inner_width_m)"/>
+    <arg name="expect_reroute" value="$(arg expect_reroute)"/>
+    <arg name="sim_auto_start" value="true"/>
+    <arg name="spawn_obstacle" value="$(arg spawn_obstacle)"/>
+    <arg name="obstacle_ahead_m" value="$(arg obstacle_ahead_m)"/>
+    <arg name="obstacle_center_offset_m" value="$(arg obstacle_center_offset_m)"/>
+    <arg name="record" value="$(arg record)"/>
+    <arg name="validate" value="$(arg validate)"/>
+    <arg name="validate_required" value="$(arg validate_required)"/>
+    <arg name="validate_timeout" value="$(arg validate_timeout)"/>
+    <arg name="wait_for_reroute_subscriber" value="true"/>
+  </include>
+</launch>

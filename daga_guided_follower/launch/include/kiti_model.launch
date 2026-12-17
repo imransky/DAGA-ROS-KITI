@@ -1,0 +1,48 @@
+<?xml version="1.0"?>
+<!--
+  DISPLAY ONLY: the real KITI as a robot model for RViz.
+
+  The picture is urdf/kiti_look.urdf of this package: the user's STL parts of kiti_description/meshes
+  put together on the frame of kiti_description/urdf/kiti.xacro (that xacro itself cannot be shown:
+  the nine mesh files it names do not exist). Any other URDF or xacro can be given with urdf:=.
+
+  Loads the URDF as a standing-still picture (every joint fixed, see scripts/kiti_display_urdf.py)
+  into /kiti_model/robot_description and lets robot_state_publisher send its parts once on
+  /tf_static under the TF prefix "kiti". One static transform hangs that picture on the frame the
+  navigation stack already uses for the rover:
+
+      odom -> base_link                      (mavros_bridge, Pixhawk pose; unchanged)
+              base_link -> kiti/base_link    (this file: x y z yaw_deg, all 0 by default)
+                           kiti/base_link -> kiti/<every part of the URDF>
+
+  The prefix keeps the URDF's own link names out of the navigation TF tree, so a new export of
+  the description can never collide with base_link, laser_link, odom or map.
+  No node here reads a sensor, plans or sends a command.
+
+  Included by guided_nav_sim.launch when rover_model:=kiti. Needs kiti_description in the workspace
+  (the STL files are read from there).
+-->
+<launch>
+  <arg name="urdf" default="$(find daga_guided_follower)/urdf/kiti_look.urdf"/>
+  <arg name="root_link" default="base_link"/>      <!-- root link of the URDF -->
+  <arg name="parent_frame" default="base_link"/>   <!-- rover frame of the navigation stack -->
+  <arg name="tf_prefix" default="kiti"/>
+  <!-- where the URDF root sits on the rover frame (yaw_deg 180 turns the picture round) -->
+  <arg name="x" default="0.0"/>
+  <arg name="y" default="0.0"/>
+  <arg name="z" default="0.0"/>
+  <arg name="yaw_deg" default="0.0"/>
+  <arg name="yaw_rad" value="$(eval float(yaw_deg) * 0.017453292519943295)"/>
+
+  <group ns="kiti_model">
+    <param name="robot_description"
+           command="$(find daga_guided_follower)/scripts/kiti_display_urdf.py '$(arg urdf)'"/>
+    <node pkg="robot_state_publisher" type="robot_state_publisher" name="robot_state_publisher">
+      <param name="tf_prefix" value="$(arg tf_prefix)"/>
+      <param name="use_tf_static" value="true"/>
+    </node>
+  </group>
+
+  <node pkg="tf2_ros" type="static_transform_publisher" name="tf_base_kiti"
+        args="$(arg x) $(arg y) $(arg z) $(arg yaw_rad) 0 0 $(arg parent_frame) $(arg tf_prefix)/$(arg root_link)"/>
+</launch>

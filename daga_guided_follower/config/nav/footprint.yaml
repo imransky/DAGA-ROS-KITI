@@ -1,0 +1,21 @@
+# KITI body as built: 0.640 m long x 0.558 m wide (v0.3.4, 2026-12-16; decided by the user:
+# "take the footprint from the STL", because the robot is 3D-printed from those files).
+#   front  +0.326 m  front bumper            (Front_bamper.stl,   0.3254 m)
+#   rear   -0.314 m  rear bumper             (Rear_bamper_09.stl, 0.3131 m)
+#   sides  +-0.279 m outer faces of the wheels: wheel centres at y +-0.256 m from
+#                    kiti_description/urdf/kiti.xacro, wheel width 0.045 m ESTIMATED (there is no
+#                    wheel STL; the wheel inertia in that file gives about 0.040 m). The printed
+#                    shell itself is narrower: +-0.239 m (0.477 m).
+# Worked out in urdf/kiti_look.urdf (README section 14.3); `rosrun daga_guided_follower
+# kiti_model_check.py` prints the picture next to this rectangle, and a unit test keeps the two
+# together. Until v0.3.3 this was 0.711 x 0.508 m (28 x 20 in, given by the user on 2026-12-15).
+#
+# Corners [x, y] in base_link (x forward, y left, metres). base_link = the point whose position
+# MAVROS reports (Pixhawk EKF) and is ASSUMED to be on the centre line above the middle axle,
+# the origin of the KITI description (6 mm behind the middle of the body): if the Pixhawk
+# reports another point, shift the x values.
+#
+# Used by the COLLISION MONITOR only (true body: stop at body + 0.10 m, slow at body + 1 ft,
+# see collision_monitor.yaml). The two costmaps / DWA use a circle instead:
+# costmap_footprint.yaml explains why.
+footprint: [[0.326, 0.279], [0.326, -0.279], [-0.314, -0.279], [-0.314, 0.279]]

@@ -1,0 +1,214 @@
+<?xml version="1.0"?>
+<!--
+  VM SIMULATION of Option A (Gazebo 11 + ArduRover 4.4.0 SITL + MAVROS):
+  DAGA route + ROS move_base with dwa_local_planner (the only local planner).
+
+      roslaunch daga_guided_follower guided_nav_sim.launch                     (real MATLAB, Map 1)
+      roslaunch daga_guided_follower guided_nav_sim.launch mock_matlab:=true   (Ubuntu only, NOT DAGA)
+      roslaunch daga_guided_follower guided_nav_sim.launch rviz:=true          (costmap, plans, footprint)
+      roslaunch daga_guided_follower guided_nav_sim.launch rover_model:=kiti rviz:=true
+                                       (the rover drawn as the real KITI in Gazebo and in RViz)
+      roslaunch daga_guided_follower guided_nav_sim.launch route_csv:=<mission folder>/planned_path_initial.csv
+                                       (TEST: drives a recorded DAGA route again, no MATLAB, nothing is planned)
+
+  A SEPARATE alternative to daga_simulation's daga_matlab*.launch and to guided_follower_sim.launch:
+  never run two of them at the same time. Reused unchanged (read-only) from daga_simulation:
+  gazebo_rover.launch, sitl_mavros.launch, mock_matlab_bridge, live_map, mission_recorder.
+  Not started: daga_mission_manager, local_avoidance, goal_monitor, sim_auto_starter,
+  spawn_blocking_obstacle (they assume AUTO + a Pixhawk mission).
+
+  Sequence: MATLAB route -> guided_nav accepts it (INITIAL_UPLOADED_<id>) -> sim_guided_starter
+  waits for the MATLAB reroute server, arms, selects GUIDED -> move_base/DWA drives on the DAGA
+  route -> obstacle (sim_spawn_obstacle) -> DWA passes it if the costmap leaves room, otherwise
+  the rover stops and DAGA is asked for a reroute -> GOAL_REACHED + HOLD (never disarmed).
+  Results: <results_dir>/missions/ (mission_recorder), live map http://<VM IP>:8080.
+
+  Gazebo rover model: 0.60 x 0.56 m, LiDAR at x 0.10, z 0.33 (laser_link). The costmaps and the
+  collision monitor use the KITI size on purpose (body 0.640 x 0.558 m, from the STL parts since v0.3.4; costmap circle 0.55 m).
+
+  rover_model:=kiti changes the LOOK and, since v0.3.7, the LiDAR mount (x 0.196, z 0.645: on top at
+  the front as on the real KITI, args lidar_x / lidar_z): otherwise the same simulated vehicle, drawn with the STL parts of
+  the real KITI (urdf/kiti_look.urdf; Gazebo: launch/include/gazebo_kiti.launch, RViz: launch/
+  include/kiti_model.launch + config/nav/guided_nav_kiti.rviz). rover_model:=box (default) is the
+  launch as it was before v0.3.3. The kiti_description package is needed only with rover_model:=kiti.
+-->
+<launch>
+  <arg name="map_id" default="1"/>
+  <arg name="gui" default="true"/>
+  <arg name="start_row" default="49"/>
+  <arg name="start_col" default="11"/>
+  <arg name="heading_deg" default="-1"/>
+  <arg name="sitl_args" default="--wipe"/>
+
+  <!-- LOOK of the rover (display only): box = plain rover of daga_simulation | kiti = kiti_description -->
+  <arg name="rover_model" default="box"/>
+  <!-- where the kiti picture sits on the rover: metres, degrees (180 turns it round) -->
+  <arg name="kiti_x" default="0.0"/>
+  <arg name="kiti_y" default="0.0"/>
+  <arg name="kiti_z" default="0.0"/>
+  <arg name="kiti_yaw_deg" default="0.0"/>
+  <!-- LiDAR mount, metres ahead of / above the rover origin. rover_model:=kiti: where the real KITI
+       has it (top front, from the STL parts; since v0.3.7 the simulated sensor is moved there too).
+       box: the plain model's mount. The same numbers go to Gazebo and to the base_link -> laser TF. -->
+  <arg name="lidar_x" default="$(eval 0.196 if rover_model == 'kiti' else 0.10)"/>
+  <arg name="lidar_z" default="$(eval 0.645 if rover_model == 'kiti' else 0.33)"/>
+
+  <!-- navigation stack -->
+  <arg name="cfg" default="$(find daga_guided_follower)/config/nav"/>   <!-- folder with the yaml files -->
+  <arg name="footprint_padding" default="0.0"/>
+  <arg name="v_max" default="0.5"/>
+  <arg name="w_max" default="1.0"/>
+  <arg name="nav_params" default="{}"/>
+  <arg name="dwa_params" default="{}"/>
+  <arg name="collision_params" default="{}"/>
+  <arg name="rviz" default="false"/>
+  <arg name="rviz_config" default="$(eval find('daga_guided_follower') + '/config/nav/guided_nav' + ('_kiti' if rover_model == 'kiti' else '') + '.rviz')"/>
+
+  <!-- MATLAB stand-in (Ubuntu only, NOT DAGA) -->
+  <arg name="mock_matlab" default="false"/>
+  <arg name="mock_start_row" default="$(arg start_row)"/>
+  <arg name="mock_start_col" default="$(arg start_col)"/>
+  <arg name="mock_goal_row" default="2"/>
+  <arg name="mock_goal_col" default="29"/>
+  <arg name="mock_goals" default="[]"/>
+  <arg name="start_from_rover_gps" default="true"/>
+  <!-- TEST ONLY: replay a recorded DAGA route (CSV with lat, lon columns) instead of MATLAB / the mock.
+       The rover must stand where that mission started (start_row / start_col). A reroute request is
+       answered with FAILED_<id> (on_reroute:=fail) because the replay cannot plan. -->
+  <arg name="route_csv" default=""/>
+  <arg name="on_reroute" default="fail"/>
+
+  <!-- SIM ONLY helpers -->
+  <arg name="sim_start" default="true"/>                    <!-- arm + GUIDED after INITIAL_UPLOADED -->
+  <arg name="wait_for_reroute_subscriber" default="true"/>
+  <arg name="spawn_obstacle" default="true"/>
+  <arg name="obstacle_at" default="ahead"/>                 <!-- ahead | goal | wp:<k> -->
+  <arg name="obstacle_ahead_m" default="3.0"/>
+  <arg name="obstacle_trigger_travel_m" default="2.0"/>
+  <arg name="obstacle_lateral_m" default="0.0"/>
+  <arg name="obstacle_size_m" default="0.6"/>
+  <arg name="obstacle_width_m" default="$(arg obstacle_size_m)"/>
+  <arg name="obstacle_shape" default="box"/>
+  <arg name="obstacle_each_mission" default="false"/>
+
+  <!-- read-only observers from daga_simulation -->
+  <arg name="live_map" default="true"/>
+  <arg name="live_map_port" default="8080"/>
+  <arg name="mission_recorder" default="true"/>
+  <arg name="results_dir" default="$(find daga_guided_follower)/results/guided_nav"/>
+  <arg name="missions_dir" default="$(arg results_dir)/missions"/>
+  <arg name="log_dir" default="$(env HOME)/.ros/daga_sim"/>
+  <arg name="record" default="false"/>                      <!-- rosbag, a few MB/min -->
+
+  <include unless="$(eval rover_model == 'kiti')" file="$(find daga_simulation)/launch/gazebo_rover.launch">
+    <arg name="map_id" value="$(arg map_id)"/>
+    <arg name="gui" value="$(arg gui)"/>
+    <arg name="start_row" value="$(arg start_row)"/>
+    <arg name="start_col" value="$(arg start_col)"/>
+    <arg name="heading_deg" value="$(arg heading_deg)"/>
+  </include>
+
+  <!-- rover_model:=kiti : the same vehicle with the look of the real KITI (display only) -->
+  <group if="$(eval rover_model == 'kiti')">
+    <include file="$(find daga_guided_follower)/launch/include/kiti_model.launch">
+      <arg name="x" value="$(arg kiti_x)"/>
+      <arg name="y" value="$(arg kiti_y)"/>
+      <arg name="z" value="$(arg kiti_z)"/>
+      <arg name="yaw_deg" value="$(arg kiti_yaw_deg)"/>
+    </include>
+    <include file="$(find daga_guided_follower)/launch/include/gazebo_kiti.launch">
+      <arg name="map_id" value="$(arg map_id)"/>
+      <arg name="gui" value="$(arg gui)"/>
+      <arg name="start_row" value="$(arg start_row)"/>
+      <arg name="start_col" value="$(arg start_col)"/>
+      <arg name="heading_deg" value="$(arg heading_deg)"/>
+      <arg name="x" value="$(arg kiti_x)"/>
+      <arg name="y" value="$(arg kiti_y)"/>
+      <arg name="z" value="$(arg kiti_z)"/>
+      <arg name="yaw_deg" value="$(arg kiti_yaw_deg)"/>
+      <arg name="lidar_x" value="$(arg lidar_x)"/>
+      <arg name="lidar_z" value="$(arg lidar_z)"/>
+    </include>
+  </group>
+
+  <include file="$(find daga_simulation)/launch/sitl_mavros.launch">
+    <arg name="map_id" value="$(arg map_id)"/>
+    <arg name="frame" value="gazebo-rover"/>
+    <arg name="sitl_args" value="$(arg sitl_args)"/>
+  </include>
+
+  <include file="$(find daga_guided_follower)/launch/include/guided_nav_stack.launch">
+    <arg name="scan_topic" value="/scan"/>
+    <arg name="lidar_frame" value="laser_link"/>        <!-- Gazebo model frame -->
+    <arg name="lidar_x" value="$(arg lidar_x)"/>
+    <arg name="lidar_z" value="$(arg lidar_z)"/>
+    <arg name="scan_restamp" value="auto"/>             <!-- Gazebo stamps /scan with sim time -->
+    <arg name="cfg" value="$(arg cfg)"/>
+    <arg name="footprint_padding" value="$(arg footprint_padding)"/>
+    <arg name="v_max" value="$(arg v_max)"/>
+    <arg name="w_max" value="$(arg w_max)"/>
+    <arg name="nav_params" value="$(arg nav_params)"/>
+    <arg name="dwa_params" value="$(arg dwa_params)"/>
+    <arg name="collision_params" value="$(arg collision_params)"/>
+    <arg name="goal_status_mirror_topic" value="/daga_sim/goal_status"/>
+    <arg name="events_mirror_topic" value="/daga_sim/events"/>
+    <arg name="rviz" value="$(arg rviz)"/>
+    <arg name="rviz_config" value="$(arg rviz_config)"/>
+  </include>
+
+  <node if="$(arg sim_start)" pkg="daga_guided_follower" type="sim_guided_starter.py"
+        name="sim_guided_starter" output="screen">
+    <param name="wait_for_reroute_subscriber" value="$(arg wait_for_reroute_subscriber)"/>
+  </node>
+
+  <node if="$(arg spawn_obstacle)" pkg="daga_guided_follower" type="sim_spawn_obstacle.py"
+        name="sim_spawn_obstacle" output="screen">
+    <param name="map_id" value="$(arg map_id)"/>
+    <param name="at" value="$(arg obstacle_at)"/>
+    <param name="ahead_m" value="$(arg obstacle_ahead_m)"/>
+    <param name="trigger_travel_m" value="$(arg obstacle_trigger_travel_m)"/>
+    <param name="lateral_m" value="$(arg obstacle_lateral_m)"/>
+    <param name="size_m" value="$(arg obstacle_size_m)"/>
+    <param name="width_m" value="$(arg obstacle_width_m)"/>
+    <param name="shape" value="$(arg obstacle_shape)"/>
+    <param name="each_mission" value="$(arg obstacle_each_mission)"/>
+  </node>
+
+  <node if="$(eval route_csv != '')" pkg="daga_guided_follower" type="sim_replay_route.py"
+        name="sim_replay_route" output="screen">
+    <param name="route_csv" value="$(arg route_csv)"/>
+    <param name="on_reroute" value="$(arg on_reroute)"/>
+  </node>
+
+  <node if="$(eval mock_matlab and route_csv == '')" pkg="daga_simulation" type="mock_matlab_bridge.py"
+        name="mock_matlab_bridge" output="screen">
+    <param name="map_id" value="$(arg map_id)"/>
+    <rosparam param="start_rc" subst_value="true">[$(arg mock_start_row), $(arg mock_start_col)]</rosparam>
+    <rosparam param="goal_rc" subst_value="true">[$(arg mock_goal_row), $(arg mock_goal_col)]</rosparam>
+    <param name="start_from_rover_gps" value="$(arg start_from_rover_gps)"/>
+    <rosparam param="mock_goals" subst_value="true">$(arg mock_goals)</rosparam>
+    <param name="output_dir" value="$(arg log_dir)/mock_matlab"/>
+  </node>
+
+  <node if="$(arg live_map)" pkg="daga_simulation" type="live_map.py" name="live_map" output="screen">
+    <param name="port" value="$(arg live_map_port)"/>
+  </node>
+
+  <node if="$(arg mission_recorder)" pkg="daga_simulation" type="mission_recorder.py"
+        name="mission_recorder" output="screen">
+    <param name="out_dir" value="$(arg missions_dir)"/>
+  </node>
+
+  <node if="$(arg record)" pkg="rosbag" type="record" name="guided_nav_bag"
+        args="-o $(arg log_dir)/bags/guided_nav
+              /mavros/state /mavros/global_position/global /mavros/local_position/pose
+              /mavros/local_position/odom /mavros/setpoint_raw/local /scan_nav /tf /tf_static
+              /daga/initial/route /daga/initial/status /daga/initial/goal_check /daga/reroute/request
+              /daga/reroute/route /daga/reroute/matlab_status /daga/reroute/jetson_status
+              /daga_sim/obstacle /daga_sim/events /daga_sim/goal_status
+              /guided_nav/status /guided_nav/events /guided_nav/goal_status /guided_nav/route
+              /guided_nav/plan /guided_nav/drive /guided_nav/cmd_vel_raw /guided_nav/cmd_vel_safe
+              /collision_monitor/state /mavros_bridge/cmd /move_base/DagaPathPlanner/plan
+              /move_base/DWAPlannerROS/local_plan /move_base/result /move_base/status
+              /gazebo/model_states /rosout_agg"/>
+</launch>

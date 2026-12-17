@@ -1,0 +1,33 @@
+# What move_base uses as the rover's shape: the two costmaps and the DWA collision check.
+# Loaded into BOTH move_base/local_costmap and move_base/global_costmap.
+# (The collision monitor uses the true body rectangle of footprint.yaml with its own margins.)
+#
+# A CIRCLE, on purpose. The KITI body is 0.640 x 0.558 m (footprint.yaml, from the STL parts
+# since v0.3.4); its front corners are 0.429 m from base_link. In the headless test of 2026-12-15 a rectangular (and a rounded-rectangle) footprint
+# got the rover stuck for good: stock DWA does not stand still in front of an obstacle, it
+# creeps on until the footprint touches it, or it slides along it into a corner. A long body
+# then cannot turn (its corners would swing into the obstacle), and this stack never reverses
+# and has no back-up recovery. A circle can turn on the spot wherever it can stand, so the
+# rover can always turn round and leave the way it came.
+#
+#   0.55 m = 0.429 m (corner circle of the body) + 0.10 m (stop margin of the collision
+#            monitor, so the monitor never blocks a turn that DWA allows) + 0.021 m
+#   The radius was NOT changed in v0.3.4: with the 28 x 20 in body used until v0.3.3 it was
+#   0.437 + 0.10 + 0.013. DWA therefore drives the same lines as in every run so far.
+#
+# What it means on the ground (limits for DWA; the costmap has 0.05 m cells, so +- 0.05 m):
+#   beside the wheels: about 0.27 m to an obstacle (0.30 m, 1 ft, with the old 0.508 m width;
+#                     0.26 - 0.32 m was measured with that width)
+#   in front / rear : about 0.22 / 0.24 m (0.19 m with the old 0.711 m length)
+#   a corner, while turning on the spot beside an obstacle: 0.07 - 0.12 m
+#                     (0.08 m measured at a wall in Gazebo with the old body; the collision
+#                      monitor stopped the forward motion, no contact)
+#   passages narrower than 1.10 m count as closed
+# So DWA keeps about 0.27 m beside the wheels, 3 cm less than 1 ft; inside 1 ft the collision
+# monitor halves the speed (slow_margin_m, the soft 1 ft rule). A full foot beside the wheels as
+# a hard limit needs robot_radius 0.59 (passages under 1.18 m then closed). A smaller circle is
+# possible only together with a smaller stop_margin_m in collision_monitor.yaml
+# (radius >= 0.429 + stop_margin_m).
+# More room near walls: a larger circle (0.65 - 0.70 m; passages under 1.3 - 1.4 m then closed).
+robot_radius: 0.55
+footprint_padding: 0.0            # extra hard margin on top of the radius

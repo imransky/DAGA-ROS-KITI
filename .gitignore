@@ -1,0 +1,44 @@
+# This repository lives in ~/catkin_ws/src next to unrelated third-party packages
+# (turtlebot3, jackal, rslidar_sdk, ...). Only what is listed here is tracked:
+# add a line below when the project gets a new package.
+/*
+!/.gitignore
+!/README.md
+!/daga_guided_follower/
+!/daga_navigation/
+!/daga_simulation/
+!/kiti_description/
+!/matlab/
+
+# Run results written by the launches, kept on the VM only
+/daga_guided_follower/results/
+/daga_simulation/results/*
+!/daga_simulation/results/README.md
+
+# Logs and recordings
+*.bag
+*.bag.active
+*.BIN
+*.tlog
+*.log
+
+# Build products, caches, editor and backup files
+build/
+devel/
+install/
+__pycache__/
+*.pyc
+*.asv
+*.bak
+*.bak_*
+*~
+.vscode/
+
+# matlab/ is the whole Windows "DAGA New" folder: keep everything in it
+!/matlab/**
+
+# Secrets (last, so they always win)
+*.key
+*.pem
+.env
+*google_maps_key*

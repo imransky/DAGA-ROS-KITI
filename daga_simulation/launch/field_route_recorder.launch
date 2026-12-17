@@ -1,0 +1,42 @@
+<launch>
+  <!-- Field route recorder: drive the rover MANUALLY, record RTK GPS, get a waypoint mission.
+       READ-ONLY: never arms, never changes mode, never uploads. Needs MAVROS already running
+       (real KITI: roslaunch mavros apm.launch fcu_url:=...; SITL: any daga_simulation sim launch).
+       Start/stop/mark:  rosservice call /field_recorder/start | /field_recorder/stop | /field_recorder/mark
+       Ctrl+C = stop and save.  See FIELD_RECORDER.md. -->
+  <arg name="out_dir" default="$(find daga_simulation)/results/field_routes"/>
+  <arg name="route_name" default="route"/>
+  <arg name="autostart" default="true"/>
+  <arg name="min_spacing" default="5.0"/>
+  <arg name="max_spacing" default="10.0"/>
+  <arg name="tolerance" default="0.3"/>
+  <arg name="merge_tolerance" default="0.5"/>
+  <arg name="acceptance" default="0.5"/>
+  <!-- worst GPS quality used for waypoints: rtk_fixed | rtk_float | 3d (SITL: 3d) -->
+  <arg name="quality" default="rtk_fixed"/>
+  <arg name="require_rtk_fixed" default="true"/>
+  <!-- RC switch channel that marks a waypoint (0 = off) -->
+  <arg name="mark_rc_channel" default="0"/>
+  <arg name="mark_rc_pwm" default="1700"/>
+  <arg name="live_map" default="false"/>
+  <arg name="live_map_port" default="8080"/>
+
+  <node pkg="daga_simulation" type="field_route_recorder.py" name="field_route_recorder" output="screen"
+        required="true">
+    <param name="out_dir" value="$(arg out_dir)"/>
+    <param name="route_name" value="$(arg route_name)"/>
+    <param name="autostart" value="$(arg autostart)"/>
+    <param name="min_spacing_m" value="$(arg min_spacing)"/>
+    <param name="max_spacing_m" value="$(arg max_spacing)"/>
+    <param name="tolerance_m" value="$(arg tolerance)"/>
+    <param name="merge_tolerance_m" value="$(arg merge_tolerance)"/>
+    <param name="acceptance_m" value="$(arg acceptance)"/>
+    <param if="$(arg require_rtk_fixed)" name="quality" value="$(arg quality)"/>
+    <param unless="$(arg require_rtk_fixed)" name="quality" value="3d"/>
+    <param name="mark_rc_channel" value="$(arg mark_rc_channel)"/>
+    <param name="mark_rc_pwm" value="$(arg mark_rc_pwm)"/>
+  </node>
+  <node if="$(arg live_map)" pkg="daga_simulation" type="live_map.py" name="live_map" output="screen">
+    <param name="port" value="$(arg live_map_port)"/>
+  </node>
+</launch>

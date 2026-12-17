@@ -1,0 +1,250 @@
+<?xml version="1.0" ?>
+<robot name="kiti" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+<xacro:include filename="$(find kiti_description)/urdf/materials.xacro" />
+<xacro:include filename="$(find kiti_description)/urdf/kiti.trans" />
+<xacro:include filename="$(find kiti_description)/urdf/kiti.gazebo" />
+<link name="base_link">
+  <inertial>
+    <origin xyz="0.006425736566516846 0.0012637907268232594 0.262715573065443" rpy="0 0 0"/>
+    <mass value="76.59637455111475"/>
+    <inertia ixx="4.66889" iyy="5.767493" izz="4.506229" ixy="0.018654" iyz="0.060422" ixz="-0.078817"/>
+  </inertial>
+  <visual>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="package://kiti_description/meshes/base_link.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+    <material name="silver"/>
+  </visual>
+  <collision>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="package://kiti_description/meshes/base_link.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+  </collision>
+</link>
+
+<link name="old_component__3__1">
+  <inertial>
+    <origin xyz="-0.3131762554204968 1.2145822954275638 -0.10480905283847089" rpy="0 0 0"/>
+    <mass value="3.689155369045822"/>
+    <inertia ixx="0.00582" iyy="0.010673" izz="0.00582" ixy="0.0" iyz="-0.0" ixz="0.0"/>
+  </inertial>
+  <visual>
+    <origin xyz="-0.109975 0.955939 -0.181598" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="package://kiti_description/meshes/old_component__3__1.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+    <material name="silver"/>
+  </visual>
+  <collision>
+    <origin xyz="-0.109975 0.955939 -0.181598" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="package://kiti_description/meshes/old_component__3__1.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+  </collision>
+</link>
+
+<link name="old_component__1__1">
+  <inertial>
+    <origin xyz="0.6902906412304055 0.6666392476635135 -0.1049491416640046" rpy="0 0 0"/>
+    <mass value="0.10452517499957086"/>
+    <inertia ixx="7e-05" iyy="9e-06" izz="7e-05" ixy="-0.0" iyz="-0.0" ixz="0.0"/>
+  </inertial>
+  <visual>
+    <origin xyz="0.397674 0.663204 -0.607238" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="package://kiti_description/meshes/old_component__1__1.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+    <material name="silver"/>
+  </visual>
+  <collision>
+    <origin xyz="0.397674 0.663204 -0.607238" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="package://kiti_description/meshes/old_component__1__1.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+  </collision>
+</link>
+
+<link name="old_component__2__1">
+  <inertial>
+    <origin xyz="0.4804552716159943 0.7211704221784203 -0.08572378834474004" rpy="0 0 0"/>
+    <mass value="1.2800643007904964"/>
+    <inertia ixx="0.000598" iyy="0.000598" izz="0.000847" ixy="-0.0" iyz="-1.5e-05" ixz="4e-06"/>
+  </inertial>
+  <visual>
+    <origin xyz="0.284469 0.714989 -0.695805" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="package://kiti_description/meshes/old_component__2__1.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+    <material name="silver"/>
+  </visual>
+  <collision>
+    <origin xyz="0.284469 0.714989 -0.695805" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="package://kiti_description/meshes/old_component__2__1.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+  </collision>
+</link>
+
+<link name="old_component__3__2">
+  <inertial>
+    <origin xyz="-6.266006047361827e-10 0.0074472954275655034 -5.28384706960372e-08" rpy="0 0 0"/>
+    <mass value="3.689155369045822"/>
+    <inertia ixx="0.00582" iyy="0.010673" izz="0.00582" ixy="0.0" iyz="-0.0" ixz="0.0"/>
+  </inertial>
+  <visual>
+    <origin xyz="-0.203274 -0.251196 -0.076789" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="package://kiti_description/meshes/old_component__3__2.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+    <material name="silver"/>
+  </visual>
+  <collision>
+    <origin xyz="-0.203274 -0.251196 -0.076789" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="package://kiti_description/meshes/old_component__3__2.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+  </collision>
+</link>
+
+<link name="old_component__3__3">
+  <inertial>
+    <origin xyz="-6.266016316924805e-10 -0.007447001492609656 2.378237713845932e-07" rpy="0 0 0"/>
+    <mass value="3.689155369045822"/>
+    <inertia ixx="0.00582" iyy="0.010673" izz="0.00582" ixy="-0.0" iyz="-0.0" ixz="-0.0"/>
+  </inertial>
+  <visual>
+    <origin xyz="-0.203274 0.246115 -0.076789" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="package://kiti_description/meshes/old_component__3__3.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+    <material name="silver"/>
+  </visual>
+  <collision>
+    <origin xyz="-0.203274 0.246115 -0.076789" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="package://kiti_description/meshes/old_component__3__3.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+  </collision>
+</link>
+
+<link name="old_component__3__4">
+  <inertial>
+    <origin xyz="-2.5542049705840064e-07 -0.0074470014926110994 2.378237712735709e-07" rpy="0 0 0"/>
+    <mass value="3.689155369045822"/>
+    <inertia ixx="0.00582" iyy="0.010673" izz="0.00582" ixy="-0.0" iyz="-0.0" ixz="-0.0"/>
+  </inertial>
+  <visual>
+    <origin xyz="0.203201 0.246115 -0.076789" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="package://kiti_description/meshes/old_component__3__4.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+    <material name="silver"/>
+  </visual>
+  <collision>
+    <origin xyz="0.203201 0.246115 -0.076789" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="package://kiti_description/meshes/old_component__3__4.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+  </collision>
+</link>
+
+<link name="old_component__3__5">
+  <inertial>
+    <origin xyz="0.0932963431916511 0.19614899850739037 -0.10480941835797664" rpy="0 0 0"/>
+    <mass value="3.689155369045822"/>
+    <inertia ixx="0.00582" iyy="0.010673" izz="0.00582" ixy="-0.0" iyz="-0.0" ixz="-0.0"/>
+  </inertial>
+  <visual>
+    <origin xyz="0.093261 0.449169 -0.181599" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="package://kiti_description/meshes/old_component__3__5.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+    <material name="silver"/>
+  </visual>
+  <collision>
+    <origin xyz="0.093261 0.449169 -0.181599" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="package://kiti_description/meshes/old_component__3__5.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+  </collision>
+</link>
+
+<link name="old_component__3__6">
+  <inertial>
+    <origin xyz="0.09329607713327 1.2234982954275633 -0.10480970902021872" rpy="0 0 0"/>
+    <mass value="3.689155369045822"/>
+    <inertia ixx="0.00582" iyy="0.010673" izz="0.00582" ixy="0.0" iyz="-0.0" ixz="0.0"/>
+  </inertial>
+  <visual>
+    <origin xyz="0.093261 0.965397 -0.181599" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="package://kiti_description/meshes/old_component__3__6.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+    <material name="silver"/>
+  </visual>
+  <collision>
+    <origin xyz="0.093261 0.965397 -0.181599" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="package://kiti_description/meshes/old_component__3__6.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+  </collision>
+</link>
+
+<joint name="Revolute 3" type="continuous">
+  <origin xyz="0.109975 -0.955939 0.181598" rpy="0 0 0"/>
+  <parent link="base_link"/>
+  <child link="old_component__3__1"/>
+  <axis xyz="-0.0 -1.0 0.0"/>
+</joint>
+
+<joint name="Rigid 4" type="fixed">
+  <origin xyz="-0.397674 -0.663204 0.607238" rpy="0 0 0"/>
+  <parent link="base_link"/>
+  <child link="old_component__1__1"/>
+</joint>
+
+<joint name="Rigid 5" type="fixed">
+  <origin xyz="-0.284469 -0.714989 0.695805" rpy="0 0 0"/>
+  <parent link="base_link"/>
+  <child link="old_component__2__1"/>
+</joint>
+
+<joint name="Revolute 6" type="continuous">
+  <origin xyz="0.203274 0.251196 0.076789" rpy="0 0 0"/>
+  <parent link="base_link"/>
+  <child link="old_component__3__2"/>
+  <axis xyz="-0.0 -1.0 0.0"/>
+</joint>
+
+<joint name="Revolute 7" type="continuous">
+  <origin xyz="0.203274 -0.246115 0.076789" rpy="0 0 0"/>
+  <parent link="base_link"/>
+  <child link="old_component__3__3"/>
+  <axis xyz="0.0 -1.0 0.0"/>
+</joint>
+
+<joint name="Revolute 8" type="continuous">
+  <origin xyz="-0.203201 -0.246115 0.076789" rpy="0 0 0"/>
+  <parent link="base_link"/>
+  <child link="old_component__3__4"/>
+  <axis xyz="-0.0 1.0 -0.0"/>
+</joint>
+
+<joint name="Revolute 9" type="continuous">
+  <origin xyz="-0.093261 -0.449169 0.181599" rpy="0 0 0"/>
+  <parent link="base_link"/>
+  <child link="old_component__3__5"/>
+  <axis xyz="0.0 -1.0 0.0"/>
+</joint>
+
+<joint name="Revolute 10" type="continuous">
+  <origin xyz="-0.093261 -0.965397 0.181599" rpy="0 0 0"/>
+  <parent link="base_link"/>
+  <child link="old_component__3__6"/>
+  <axis xyz="0.0 -1.0 0.0"/>
+</joint>
+
+</robot>

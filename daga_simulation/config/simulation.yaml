@@ -1,0 +1,28 @@
+# DAGA v2.2 simulation settings (read by daga_simulation helper nodes)
+# The mission start/goal are NOT fixed here: in Mode B the start/goal are
+# clicked in MATLAB. rover_start_rc must be the cell you click as START.
+map_id: 1
+rover_start_rc: [49, 11]      # grid [row, col] where the rover is spawned
+rover_start_heading_deg: -1   # compass deg; -1 = face the first route leg / map up-corridor
+# mock MATLAB bridge (Ubuntu-only plumbing test, NOT DAGA)
+mock_goal_rc: [2, 29]
+mock_mission_id: 1
+# obstacle test
+obstacle_ahead_m: 3.0         # spawn this far ahead of the rover along the active route
+obstacle_trigger_dist_m: 0.0  # route distance travelled before spawning
+obstacle_size_m: 0.6
+
+# LiDAR model (models/kiti_rover_sim/model.sdf, sensor "rplidar_a3"):
+# Slamtec RPLIDAR A3 approximation, as on the KITI rover.
+lidar:
+  model: "RPLIDAR A3 (approx.)"
+  topic: /scan
+  frame: laser_link
+  update_rate_hz: 10
+  samples: 1600              # 0.225 deg, Enhanced mode
+  angle_min_rad: -3.14159265
+  angle_max_rad: 3.13766566  # pi - 2*pi/1600
+  range_min_m: 0.2
+  range_max_m: 25.0
+  noise_stddev_m: 0.015      # Gazebo noise is constant; ~1% at the 1.5 m trigger
+  mount_xyz_m: [0.10, 0.0, 0.33]   # real KITI mount not measured

@@ -1,0 +1,111 @@
+<?xml version="1.0"?>
+<!--
+  guided_nav_stack.launch - the Jetson navigation stack of Option A (included by guided_nav.launch,
+  guided_nav_sim.launch and guided_nav_fake.launch; not meant to be started on its own).
+
+    DAGA (MATLAB) route ─► guided_nav (supervisor, rules only) ─► ~plan ─► move_base
+        move_base: DagaPathPlanner (hands the DAGA route over, PLANS NOTHING)
+                   dwa_local_planner (the ONLY local planner) on the rolling LiDAR costmap
+        ─► /guided_nav/cmd_vel_raw ─► collision_monitor (slow / stop only)
+        ─► /guided_nav/cmd_vel_safe ─► mavros_bridge ─► /mavros/setpoint_raw/local ─► Pixhawk
+
+  TF: map ═(static, identity: map = Pixhawk EKF origin, ENU)═► odom ─(mavros_bridge, from
+      /mavros/local_position/pose)─► base_link ═(static, LiDAR mount)═► laser frame
+  MAVROS must NOT publish the same TF (apm_config local_position/tf/send: false, the default).
+
+  No A*, no Navfn, no rotate / back-up recovery: DAGA plans, DWA drives (PhD validation of DAGA).
+-->
+<launch>
+  <!-- LiDAR -->
+  <arg name="scan_topic" default="/scan"/>
+  <arg name="lidar_frame" default="laser_link"/>       <!-- frame_id of the scan; the static TF uses it -->
+  <arg name="rewrite_scan_frame" default="false"/>     <!-- true: set the scan frame_id to lidar_frame -->
+  <arg name="lidar_x" default="0.10"/>                 <!-- m ahead of base_link (ASSUMED, measure on KITI) -->
+  <arg name="lidar_y" default="0.0"/>
+  <arg name="lidar_z" default="0.33"/>                 <!-- m above base_link (ASSUMED) -->
+  <arg name="lidar_yaw" default="0.0"/>                <!-- rad; pi if the LiDAR is mounted backwards -->
+  <arg name="scan_restamp" default="auto"/>            <!-- auto | always | never -->
+  <arg name="scan_min_range_m" default="0.0"/>         <!-- returns closer than this are the rover itself -->
+  <arg name="scan_max_range_m" default="0.0"/>
+
+  <!-- robot / speed -->
+  <arg name="footprint_padding" default="0.0"/>       <!-- extra hard margin on top of the 0.55 m costmap circle -->
+  <arg name="v_max" default="0.5"/>                    <!-- m/s, = WP_SPEED -->
+  <arg name="w_max" default="1.0"/>                    <!-- rad/s -->
+
+  <!-- overrides without editing the yaml files, e.g. nav_params:="{max_reroutes: 3}" -->
+  <arg name="nav_params" default="{}"/>
+  <arg name="dwa_params" default="{}"/>
+  <arg name="collision_params" default="{}"/>
+
+  <arg name="goal_status_mirror_topic" default=""/>
+  <arg name="events_mirror_topic" default=""/>
+  <arg name="rviz" default="false"/>
+  <arg name="rviz_config" default="$(find daga_guided_follower)/config/nav/guided_nav.rviz"/>
+
+  <arg name="cfg" default="$(find daga_guided_follower)/config/nav"/>
+
+  <!-- ===== TF ===== -->
+  <node pkg="tf2_ros" type="static_transform_publisher" name="tf_map_odom" args="0 0 0 0 0 0 map odom"/>
+  <node pkg="tf2_ros" type="static_transform_publisher" name="tf_base_laser"
+        args="$(arg lidar_x) $(arg lidar_y) $(arg lidar_z) $(arg lidar_yaw) 0 0 base_link $(arg lidar_frame)"/>
+
+  <!-- ===== LiDAR scan for the costmap and the collision monitor (no obstacle logic) ===== -->
+  <node pkg="daga_guided_follower" type="scan_prefilter.py" name="scan_prefilter" output="screen">
+    <param name="in_topic" value="$(arg scan_topic)"/>
+    <param name="out_topic" value="/scan_nav"/>
+    <param if="$(arg rewrite_scan_frame)" name="frame_id" value="$(arg lidar_frame)"/>
+    <param name="restamp" value="$(arg scan_restamp)"/>
+    <param name="min_range_m" value="$(arg scan_min_range_m)"/>
+    <param name="max_range_m" value="$(arg scan_max_range_m)"/>
+  </node>
+
+  <!-- ===== move_base: DagaPathPlanner (no planning) + dwa_local_planner (only local planner) ===== -->
+  <node pkg="move_base" type="move_base" name="move_base" output="screen" respawn="false">
+    <remap from="cmd_vel" to="/guided_nav/cmd_vel_raw"/>
+    <remap from="odom" to="/mavros/local_position/odom"/>
+    <rosparam command="load" file="$(arg cfg)/move_base.yaml"/>
+    <rosparam command="load" file="$(arg cfg)/dwa_local_planner.yaml"/>
+    <rosparam command="load" file="$(arg cfg)/local_costmap.yaml"/>
+    <rosparam command="load" file="$(arg cfg)/global_costmap.yaml"/>
+    <rosparam command="load" ns="local_costmap" file="$(arg cfg)/costmap_common.yaml"/>
+    <rosparam command="load" ns="global_costmap" file="$(arg cfg)/costmap_common.yaml"/>
+    <rosparam command="load" ns="local_costmap" file="$(arg cfg)/costmap_footprint.yaml"/>
+    <rosparam command="load" ns="global_costmap" file="$(arg cfg)/costmap_footprint.yaml"/>
+    <param name="local_costmap/footprint_padding" value="$(arg footprint_padding)"/>
+    <param name="global_costmap/footprint_padding" value="$(arg footprint_padding)"/>
+    <param name="DWAPlannerROS/max_vel_x" value="$(arg v_max)"/>
+    <param name="DWAPlannerROS/max_vel_trans" value="$(arg v_max)"/>
+    <param name="DWAPlannerROS/max_vel_theta" value="$(arg w_max)"/>
+    <rosparam ns="DWAPlannerROS" subst_value="true">$(arg dwa_params)</rosparam>
+  </node>
+
+  <!-- ===== safety filter: slows down or stops, never steers ===== -->
+  <node pkg="daga_guided_follower" type="collision_monitor.py" name="collision_monitor" output="screen">
+    <rosparam command="load" file="$(arg cfg)/collision_monitor.yaml"/>
+    <rosparam command="load" file="$(arg cfg)/footprint.yaml"/>
+    <param name="cmd_in" value="/guided_nav/cmd_vel_raw"/>
+    <param name="cmd_out" value="/guided_nav/cmd_vel_safe"/>
+    <param name="scan" value="/scan_nav"/>
+    <rosparam subst_value="true">$(arg collision_params)</rosparam>
+  </node>
+
+  <!-- ===== the only link to the Pixhawk (and the odom -> base_link TF) ===== -->
+  <node pkg="daga_guided_follower" type="mavros_bridge.py" name="mavros_bridge" output="screen">
+    <param name="cmd_topic" value="/guided_nav/cmd_vel_safe"/>
+    <param name="drive_topic" value="/guided_nav/drive"/>
+    <param name="v_max" value="$(arg v_max)"/>
+    <param name="w_max" value="$(arg w_max)"/>
+  </node>
+
+  <!-- ===== supervisor: DAGA protocol, waypoint progress, goal, HOLD, when to ask DAGA ===== -->
+  <node pkg="daga_guided_follower" type="guided_nav_supervisor.py" name="guided_nav" output="screen">
+    <rosparam command="load" file="$(arg cfg)/guided_nav.yaml"/>
+    <param name="goal_status_mirror_topic" value="$(arg goal_status_mirror_topic)"/>
+    <param name="events_mirror_topic" value="$(arg events_mirror_topic)"/>
+    <rosparam subst_value="true">$(arg nav_params)</rosparam>
+  </node>
+
+  <node if="$(arg rviz)" pkg="rviz" type="rviz" name="guided_nav_rviz"
+        args="-d $(arg rviz_config)"/>
+</launch>

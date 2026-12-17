@@ -1,0 +1,33 @@
+Panels:
+  - Class: rviz/Displays
+    Name: Displays
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Class: rviz/Grid
+      Name: Grid
+      Enabled: true
+      Cell Size: 1
+      Plane Cell Count: 20
+    - Class: rviz/LaserScan
+      Name: LaserScan
+      Enabled: true
+      Topic: /scan
+      Size (m): 0.05
+      Color Transformer: Intensity
+    - Class: rviz/Axes
+      Name: laser_link axes (red = +X = forward)
+      Enabled: true
+      Reference Frame: laser_link
+      Length: 0.5
+      Radius: 0.03
+  Global Options:
+    Fixed Frame: laser_link
+    Background Color: 48; 48; 48
+  Name: root
+  Views:
+    Current:
+      Class: rviz/TopDownOrtho
+      Scale: 60
+      X: 0
+      Y: 0

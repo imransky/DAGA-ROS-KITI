@@ -1,0 +1,171 @@
+<?xml version="1.0"?>
+<!--
+  ONE-COMMAND Ubuntu side of the DAGA v2.2 architecture in simulation:
+
+    Gazebo world (DAGA map) + kiti_rover_sim (diff drive, LiDAR /scan)
+      -> ArduRover 4.4.0 SITL (gazebo-rover)  -> MAVProxy -> MAVROS udp:14550
+      -> daga_navigation/daga_mission_manager.py (unchanged v2.2)
+      <-> MATLAB DAGA on Windows (real)  OR  mock_matlab_bridge (mock_matlab:=true, NOT DAGA)
+
+  Process dependencies (also handled at runtime):
+    1. roscore (auto-started by roslaunch)        2. Gazebo + rover spawn
+    3. SITL waits for Gazebo FDM packets           4. MAVROS connects to SITL
+    5. mission manager waits for MAVROS services, prints "DAGA mission manager READY."
+    6. only then publish the initial route (MATLAB, or the mock after FCU+GPS ready)
+
+  Default = Mode B with REAL MATLAB: no mock, no auto-arm, no obstacle.
+-->
+<launch>
+  <arg name="map_id" default="1"/>
+  <arg name="gui" default="true"/>
+  <arg name="start_row" default="49"/>
+  <arg name="start_col" default="11"/>
+  <arg name="heading_deg" default="-1"/>
+  <arg name="sitl_args" default="--wipe"/>
+
+  <!-- mission manager: 0.0 = original v2.2 obstacle estimate (LiDAR hit point) -->
+  <arg name="obstacle_center_offset_m" default="0.0"/>
+
+  <!-- simulation-only opt-ins -->
+  <arg name="mock_matlab" default="false"/>       <!-- Ubuntu-only MATLAB stand-in (NOT DAGA) -->
+  <arg name="mock_goal_row" default="2"/>
+  <arg name="mock_goal_col" default="29"/>
+  <arg name="mock_initial_csv" default=""/>       <!-- optional MATLAB MapX_DAGA_initial_route_ROS.csv -->
+  <arg name="manual_test_obstacle" default="false"/>
+  <arg name="sim_auto_start" default="false"/>    <!-- arm + AUTO after INITIAL_UPLOADED (SIM ONLY) -->
+  <arg name="spawn_obstacle" default="false"/>    <!-- physical blocking obstacle ahead of the rover -->
+  <arg name="obstacle_ahead_m" default="3.0"/>
+  <arg name="obstacle_trigger_travel_m" default="2.0"/>
+  <arg name="obstacle_size_m" default="0.6"/>
+  <arg name="record" default="false"/>            <!-- rosbag of all evidence topics -->
+  <arg name="validate" default="false"/>          <!-- event logger + acceptance checks -->
+  <arg name="validate_timeout" default="900"/>
+  <arg name="log_dir" default="$(env HOME)/.ros/daga_sim"/>
+  <!-- results inside the project folder: missions/, validation_runs/ (bags, SITL logs stay in log_dir) -->
+  <arg name="results_dir" default="$(find daga_simulation)/results"/>
+  <!-- SIM ONLY: arm/AUTO and obstacle only after a reroute planner subscribes to
+       /daga/reroute/request (real MATLAB reroute server or mock bridge) -->
+  <arg name="wait_for_reroute_subscriber" default="false"/>
+  <!-- true: the whole launch stops when the validator has written its report -->
+  <arg name="validate_required" default="true"/>
+  <!-- SIM ONLY: before arming, move the rover to the first waypoint of the received
+       initial route (START clicked in MATLAB) -->
+  <arg name="follow_route_start" default="false"/>
+  <!-- goal-only missions: START = rover GPS (mock), list of goals, obstacle per mission -->
+  <arg name="start_from_rover_gps" default="false"/>
+  <arg name="mock_goals" default="[]"/>
+  <arg name="obstacle_each_mission" default="false"/>
+  <!-- obstacle ON a mission item: '' = off, <k> = FCU item k (1 = first after home), goal = last -->
+  <arg name="obstacle_at_waypoint" default=""/>
+  <!-- local_avoidance: skip waypoints covered by an obstacle / GOAL_BLOCKED (false = old behaviour) -->
+  <arg name="skip_blocked_waypoints" default="false"/>
+  <!-- LOCAL obstacle avoidance under the DAGA mission (scripts/local_avoidance.py) -->
+  <arg name="local_avoidance" default="false"/>
+  <arg name="stuck_speed" default="0.05"/>
+  <arg name="obstacle_shape" default="box"/>
+  <!-- extra spawner params as inline YAML, e.g. "{lateral_offset_m: 0.3, ahead_m: 4.0}" -->
+  <arg name="obstacle_params" default="{}"/>
+  <!-- extra local_avoidance params as inline YAML, e.g. "{gap_half_width_m: 0.45}" -->
+  <arg name="avoid_params" default="{}"/>
+  <!-- read-only live satellite map (Leaflet) at http://<ROS_IP>:8080 -->
+  <arg name="live_map" default="false"/>
+  <arg name="live_map_port" default="8080"/>
+  <!-- publishes /daga_sim/goal_status and prints a GOAL REACHED banner -->
+  <arg name="goal_monitor" default="false"/>
+  <!-- one folder per mission: planned path (MATLAB) vs executed path (rover GPS), ~/.ros/daga_sim/missions -->
+  <arg name="mission_recorder" default="false"/>
+  <arg name="missions_dir" default="$(arg results_dir)/missions"/>
+  <arg name="u_depth_m" default="1.0"/>
+  <arg name="u_inner_width_m" default="1.4"/>
+  <arg name="avoidance_method" default="dwa"/>
+  <!-- obstacle lateral width (> obstacle_size_m = barrier across the corridor) -->
+  <arg name="obstacle_width_m" default="$(arg obstacle_size_m)"/>
+  <!-- validator: is a DAGA reroute expected in this run? -->
+  <arg name="expect_reroute" default="$(arg spawn_obstacle)"/>
+  <!-- mock bridge only: START cell of the mock route (default = rover spawn cell) -->
+  <arg name="mock_start_row" default="$(arg start_row)"/>
+  <arg name="mock_start_col" default="$(arg start_col)"/>
+
+  <include file="$(find daga_simulation)/launch/gazebo_rover.launch">
+    <arg name="map_id" value="$(arg map_id)"/>
+    <arg name="gui" value="$(arg gui)"/>
+    <arg name="start_row" value="$(arg start_row)"/>
+    <arg name="start_col" value="$(arg start_col)"/>
+    <arg name="heading_deg" value="$(arg heading_deg)"/>
+  </include>
+
+  <include file="$(find daga_simulation)/launch/sitl_mavros.launch">
+    <arg name="map_id" value="$(arg map_id)"/>
+    <arg name="frame" value="gazebo-rover"/>
+    <arg name="sitl_args" value="$(arg sitl_args)"/>
+  </include>
+
+  <include file="$(find daga_simulation)/launch/mission_manager.launch">
+    <arg name="obstacle_center_offset_m" value="$(arg obstacle_center_offset_m)"/>
+    <arg name="stuck_speed" value="$(arg stuck_speed)"/>
+  </include>
+
+  <node if="$(arg mock_matlab)" pkg="daga_simulation" type="mock_matlab_bridge.py"
+        name="mock_matlab_bridge" output="screen">
+    <param name="map_id" value="$(arg map_id)"/>
+    <rosparam param="start_rc" subst_value="true">[$(arg mock_start_row), $(arg mock_start_col)]</rosparam>
+    <rosparam param="goal_rc" subst_value="true">[$(arg mock_goal_row), $(arg mock_goal_col)]</rosparam>
+    <param name="start_from_rover_gps" value="$(arg start_from_rover_gps)"/>
+    <rosparam param="mock_goals" subst_value="true">$(arg mock_goals)</rosparam>
+    <param name="initial_csv" value="$(arg mock_initial_csv)"/>
+    <param name="manual_test_obstacle" value="$(arg manual_test_obstacle)"/>
+    <param name="output_dir" value="$(arg log_dir)/mock_matlab"/>
+  </node>
+
+  <node if="$(arg sim_auto_start)" pkg="daga_simulation" type="sim_auto_starter.py"
+        name="sim_auto_starter" output="screen">
+    <param name="wait_for_reroute_subscriber" value="$(arg wait_for_reroute_subscriber)"/>
+    <param name="follow_route_start" value="$(arg follow_route_start)"/>
+    <param name="map_id" value="$(arg map_id)"/>
+  </node>
+
+  <node if="$(arg spawn_obstacle)" pkg="daga_simulation" type="spawn_blocking_obstacle.py"
+        name="spawn_blocking_obstacle" output="screen">
+    <param name="map_id" value="$(arg map_id)"/>
+    <param name="ahead_m" value="$(arg obstacle_ahead_m)"/>
+    <param name="trigger_travel_m" value="$(arg obstacle_trigger_travel_m)"/>
+    <param name="size_m" value="$(arg obstacle_size_m)"/>
+    <param name="width_m" value="$(arg obstacle_width_m)"/>
+    <param name="shape" value="$(arg obstacle_shape)"/>
+    <param name="u_depth_m" value="$(arg u_depth_m)"/>
+    <param name="u_inner_width_m" value="$(arg u_inner_width_m)"/>
+    <param name="obstacle_each_mission" value="$(arg obstacle_each_mission)"/>
+    <param name="at_waypoint" value="$(arg obstacle_at_waypoint)"/>
+    <rosparam subst_value="true">$(arg obstacle_params)</rosparam>
+    <param name="wait_for_reroute_subscriber" value="$(arg wait_for_reroute_subscriber)"/>
+  </node>
+
+  <node if="$(arg goal_monitor)" pkg="daga_simulation" type="goal_monitor.py" name="goal_monitor" output="screen"/>
+  <node if="$(arg mission_recorder)" pkg="daga_simulation" type="mission_recorder.py" name="mission_recorder" output="screen">
+    <param name="out_dir" value="$(arg missions_dir)"/>
+  </node>
+
+  <node if="$(arg live_map)" pkg="daga_simulation" type="live_map.py" name="live_map" output="screen">
+    <param name="port" value="$(arg live_map_port)"/>
+  </node>
+
+  <node if="$(arg local_avoidance)" pkg="daga_simulation" type="local_avoidance.py"
+        name="local_avoidance" output="screen">
+    <param name="method" value="$(arg avoidance_method)"/>
+    <param name="skip_blocked_waypoints" value="$(arg skip_blocked_waypoints)"/>
+    <rosparam subst_value="true">$(arg avoid_params)</rosparam>
+  </node>
+
+  <node if="$(arg record)" pkg="daga_simulation" type="record_validation.py"
+        name="record_validation" output="screen">
+    <param name="output_dir" value="$(arg log_dir)/bags"/>
+  </node>
+
+  <node if="$(arg validate)" pkg="daga_simulation" type="validate_simulation.py"
+        name="validate_simulation" output="screen" required="$(arg validate_required)">
+    <param name="map_id" value="$(arg map_id)"/>
+    <param name="timeout" value="$(arg validate_timeout)"/>
+    <param name="expect_reroute" value="$(arg expect_reroute)"/>
+    <param name="log_root" value="$(arg results_dir)/validation_runs"/>
+  </node>
+</launch>

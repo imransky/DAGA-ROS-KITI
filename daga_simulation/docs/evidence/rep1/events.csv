@@ -1,0 +1,38 @@
+wall_time,t_rel_s,event,detail
+1796933239.017,0.626,initial_status,JETSON_INITIAL_MISSION_READY
+1796933239.019,0.628,jetson_status,JETSON_REROUTE_READY
+1796933239.439,1.048,matlab_status,MATLAB_DAGA_READY
+1796933240.243,1.852,mode_change, -> CMODE(16) armed=False
+1796933240.375,1.984,mode_change,CMODE(16) -> INITIALISING armed=False
+1796933244.751,6.360,mode_change,INITIALISING -> MANUAL armed=False
+1796933262.400,24.010,initial_route_received,"id=1 N=8 goal=(23.8771833333,90.3206138889)"
+1796933262.406,24.016,initial_status,INITIAL_RECEIVED_1_N_8
+1796933262.442,24.051,mode_change,MANUAL -> HOLD armed=False
+1796933263.675,25.284,initial_status,INITIAL_UPLOADED_1_N_8
+1796933263.677,25.286,initial_mission_uploaded,INITIAL_UPLOADED_1_N_8
+1796933268.817,30.426,sim_helper,SIM_ARMED
+1796933285.888,47.498,mode_change,HOLD -> AUTO armed=True
+1796933285.890,47.499,auto_started,
+1796933286.877,48.486,sim_helper,SIM_AUTO_STARTED
+1796933291.079,52.688,obstacle_spawned,"{""mode"": ""ahead_on_route"", ""leg"": [0, 1], ""ahead_m"": 3.0, ""rover_xy"": [2.0095237490628066, -0.25296345186726626], ""x"": 4.8675558910250665, ""y"": -1.1942463082941555, ""yaw"": -0.24059577411681735, ""size_m"": 0.6, ""lat"": 23.876813392730543, ""lon"": 90.32042839238817, ""grid_rc_float"": [44.071111504532325, 14.869803851990076], ""t"": 1796933291.0781534, ""success"": true}"
+1796933293.314,54.923,obstacle_detected,front_min=1.477 m at 0.0 deg
+1796933296.513,58.123,stuck_timer_started,front_min=0.193 speed=0.048
+1796933297.114,58.723,stuck_timer_reset,front_min=0.190 speed=0.059
+1796933301.713,63.323,stuck_timer_started,front_min=0.190 speed=0.049
+1796933306.822,68.431,reroute_request_published,"8 values: ['1.0000000000', '23.8768079000', '90.3204257000', '23.8771833333', '90.3206138889', '23.8768186433', '90.3204264555', '1.0000000000']"
+1796933306.823,68.432,jetson_status,REROUTE_REQUEST_1
+1796933306.829,68.438,matlab_status,PLANNING_1
+1796933306.830,68.439,matlab_planning,PLANNING_1
+1796933306.835,68.444,mode_change,AUTO -> HOLD armed=True
+1796933307.024,68.634,matlab_status,ROUTE_READY_1_N_10
+1796933307.025,68.634,jetson_status,REROUTE_RECEIVED_1_N_10
+1796933307.025,68.634,rerouted_route_published,"id=1 N=10 last=(23.8771833333,90.3206138889)"
+1796933307.028,68.637,rerouted_route_received_by_manager,REROUTE_RECEIVED_1_N_10
+1796933308.319,69.928,jetson_status,REROUTE_ACTIVE_1
+1796933308.320,69.929,replacement_mission_uploaded,REROUTE_ACTIVE_1
+1796933308.336,69.946,mode_change,HOLD -> AUTO armed=True
+1796933308.338,69.947,auto_resumed_after_reroute,
+1796933310.313,71.923,stuck_timer_started,front_min=0.327 speed=0.040
+1796933327.314,88.923,rover_passed_obstacle,"rover 44.11 m from goal, obstacle 45.12 m"
+1796933375.213,136.823,obstacle_detected,front_min=1.500 m at 34.0 deg
+1796933422.414,184.023,goal_reached,dist=0.983 m (ground truth)

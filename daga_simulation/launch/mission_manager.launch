@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<!-- The UNCHANGED v2.2 daga_navigation/daga_mission_manager.py with its validated defaults
+     written out explicitly. auto_start_initial stays false (safe default). -->
+<launch>
+  <arg name="auto_start_initial" default="false"/>
+  <!-- opt-in (see docs/daga_mission_manager_v2_2_sim.patch); 0.0 = original v2.2 -->
+  <arg name="obstacle_center_offset_m" default="0.0"/>
+  <!-- v2.2 default 0.05 m/s; daga_matlab_avoid.launch uses 0.10 (user-approved for reroute tests) -->
+  <arg name="stuck_speed" default="0.05"/>
+  <node pkg="daga_navigation" type="daga_mission_manager.py" name="daga_mission_manager" output="screen">
+    <param name="wp_accept_radius" value="0.5"/>
+    <param name="auto_start_initial" value="$(arg auto_start_initial)"/>
+    <param name="obstacle_distance" value="1.5"/>
+    <param name="obstacle_radius" value="1.0"/>
+    <param name="front_sector_deg" value="35.0"/>
+    <param name="lidar_yaw_offset_deg" value="0.0"/>
+    <param name="obstacle_center_offset_m" value="$(arg obstacle_center_offset_m)"/>
+    <param name="stuck_speed" value="$(arg stuck_speed)"/>
+    <param name="stuck_time" value="5.0"/>
+    <param name="cooldown" value="10.0"/>
+  </node>
+</launch>

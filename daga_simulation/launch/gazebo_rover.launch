@@ -1,0 +1,26 @@
+<?xml version="1.0"?>
+<!-- Gazebo Classic 11 world generated from the DAGA map + kiti_rover_sim (diff drive, front LiDAR /scan).
+     The rover is spawned at grid cell [start_row,start_col]; in Mode B click the SAME cell as START in MATLAB. -->
+<launch>
+  <arg name="map_id" default="1"/>
+  <arg name="gui" default="true"/>
+  <arg name="start_row" default="49"/>
+  <arg name="start_col" default="11"/>
+  <arg name="heading_deg" default="-1"/>  <!-- compass deg; -1 = face grid 'up' (-row) -->
+  <arg name="verbose" default="false"/>
+
+  <include file="$(find gazebo_ros)/launch/empty_world.launch">
+    <arg name="world_name" value="$(find daga_simulation)/worlds/map$(arg map_id).world"/>
+    <arg name="gui" value="$(arg gui)"/>
+    <arg name="paused" value="false"/>
+    <arg name="use_sim_time" value="false"/>
+    <arg name="verbose" value="$(arg verbose)"/>
+  </include>
+
+  <node pkg="daga_simulation" type="spawn_rover.py" name="spawn_rover" output="screen">
+    <param name="map_id" value="$(arg map_id)"/>
+    <param name="start_row" value="$(arg start_row)"/>
+    <param name="start_col" value="$(arg start_col)"/>
+    <param name="heading_deg" value="$(arg heading_deg)"/>
+  </node>
+</launch>

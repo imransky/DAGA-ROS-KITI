@@ -1,0 +1,37 @@
+# ArduRover 4.4.0 SITL parameter overrides for the DAGA simulation.
+# Loaded AFTER default_params/rover.parm + rover-skid.parm (frame gazebo-rover).
+#
+# Differential drive (skid-steer outputs), from rover-skid.parm:
+#   SERVO1_FUNCTION 73 (ThrottleLeft)   SERVO3_FUNCTION 74 (ThrottleRight)
+SERVO1_FUNCTION 73
+SERVO3_FUNCTION 74
+#
+# Nominal KITI speed 0.5 m/s, waypoint acceptance radius 0.5 m
+CRUISE_SPEED    0.5
+CRUISE_THROTTLE 50
+WP_SPEED        0.5
+WP_RADIUS       0.5
+#
+# DAGA is the ONLY global planner: disable every ArduPilot avoidance /
+# path-planning feature so ArduRover cannot silently change the route.
+OA_TYPE         0
+AVOID_ENABLE    0
+FENCE_ENABLE    0
+RNGFND1_TYPE    0
+#
+# Mission behaviour
+MIS_DONE_BEHAVE 0
+MIS_RESTART     0
+#
+# Telemetry stream rates on SERIAL0 (MAVProxy -> MAVROS), Hz
+SR0_POSITION    10
+SR0_EXTRA1      10
+SR0_EXTRA2      10
+SR0_EXTRA3      2
+SR0_EXT_STAT    2
+SR0_RAW_SENS    2
+SR0_RC_CHAN     2
+#
+# SIMULATION ONLY: accept RC override (/mavros/rc/override, keyboard_teleop_rc.py) from MAVROS,
+# whose MAVLink system id is 1 (ArduPilot only takes overrides from SYSID_MYGCS, default 255).
+SYSID_MYGCS     1

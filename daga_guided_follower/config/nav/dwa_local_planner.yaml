@@ -1,0 +1,79 @@
+# dwa_local_planner (ROS navigation 1.17, Dynamic Window Approach): the ONLY local planner.
+# It follows the DAGA route (path_distance_bias), heads for the point where the route leaves
+# the local costmap (goal_distance_bias) and keeps the footprint of costmap_footprint.yaml off
+# the LiDAR obstacles. Values of 2026-12-15 from the headless kinematic test (sim_fake_fcu):
+# they still have to be checked in Gazebo / SITL and on the real rover.
+DWAPlannerROS:
+  odom_topic: /mavros/local_position/odom   # measured speed / yaw rate from the Pixhawk EKF
+  global_frame_id: odom
+
+  # --- limits (ArduRover clamps the speed to WP_SPEED: 0.5 m/s in the simulation) ---
+  max_vel_x: 0.5
+  min_vel_x: 0.0                 # never reverses
+  max_vel_y: 0.0
+  min_vel_y: 0.0
+  max_vel_trans: 0.5
+  # Slowest forward speed DWA may command (below it only a turn on the spot is allowed).
+  # Stock DWA never stands still: where every way on costs more, it takes its SLOWEST valid
+  # motion. With 0.05 the rover crept beside a 0.6 m box at 0.05-0.07 m/s for about 15 s in
+  # Gazebo/SITL (2026-12-15) and in one of two runs the 12 s no-progress rule asked for a
+  # reroute first. With 0.15 the same pass had under 3 s of slow driving. Also closer to what
+  # skid-steer motors can really do.
+  min_vel_trans: 0.15
+  max_vel_theta: 1.0             # rad/s (keep below ATC_STR_RAT_MAX)
+  min_vel_theta: 0.3             # slowest turn in place
+  # DWA samples around the MEASURED speed: window = acc_lim / controller_frequency. ArduRover
+  # answers with a lag, so the window must be wide (2.5 m/s^2 -> 0.25 m/s per cycle); the real
+  # acceleration is limited by the Pixhawk (ATC_ACCEL_MAX).
+  acc_lim_x: 2.5
+  acc_lim_y: 0.0
+  # Turn rates DWA may pick = measured rate +/- acc_lim_theta / controller_frequency. With 3.2
+  # that is +/- 0.32 rad/s: a rover turning on the spot at 0.3 rad/s could never pick the OTHER
+  # direction (it would have to pass |w| < min_vel_theta, which DWA discards while v = 0), so at a
+  # wall corner it kept turning the wrong way, right round, until the no-progress rule asked DAGA
+  # (headless replay of test 2, 2026-12-16). 6.4 puts both directions in the window. The real
+  # yaw acceleration is still limited by the Pixhawk (ATC_STR_ACC_MAX).
+  acc_lim_theta: 6.4
+  acc_lim_trans: 2.5
+
+  # --- forward simulation ---
+  sim_time: 2.0                  # s (1 m ahead at 0.5 m/s)
+  sim_granularity: 0.05          # m
+  angular_sim_granularity: 0.1   # rad
+  vx_samples: 10
+  vy_samples: 1
+  vth_samples: 20
+  use_dwa: true
+  # --- cost function ---
+  # Found in the headless test of 2026-12-15 (0.6 m box on the route, circular footprint):
+  #   32 / 20 (first try) and the ROS default 32 / 24: in front of the box DWA only creeps and
+  #     never goes round it -> every obstacle ended in a DAGA reroute.
+  #   goal > path (16 / 24, 24 / 28): goes round, but then drives up to 0.3 m beside the free
+  #     route (ROS measures both distances in grid steps, not straight lines).
+  #   30 / 28: goes round the box in about 13 s with 0.30 m clearance and follows the free
+  #     route within about 0.05 m.
+  path_distance_bias: 30.0       # stay on the DAGA route
+  goal_distance_bias: 28.0       # progress toward the point where the route leaves the costmap
+  occdist_scale: 0.03            # stay away from obstacles (cost under the footprint); weak on purpose:
+                                 # a larger value only makes DWA creep, it does not add clearance
+  forward_point_distance: 0.325
+  stop_time_buffer: 0.2
+  scaling_speed: 0.25
+  max_scaling_factor: 0.2
+  twirling_scale: 0.0
+
+  # --- goal (the supervisor ends the mission at 0.35 m; this is tighter on purpose) ---
+  xy_goal_tolerance: 0.25
+  yaw_goal_tolerance: 6.3        # any heading at the goal: no final turn
+  latch_xy_goal_tolerance: false
+  trans_stopped_vel: 0.1
+  theta_stopped_vel: 0.1
+
+  oscillation_reset_dist: 0.05
+  oscillation_reset_angle: 0.2
+  # prune_plan must stay false: with true, ROS deletes the whole route inside DWA as soon as the
+  # rover is more than 1 m away from it ("Received an empty transformed plan"), and going round
+  # a 0.6 m box already needs about 1 m (seen in the headless test of 2026-12-15).
+  prune_plan: false
+  publish_traj_pc: false
+  publish_cost_grid_pc: false

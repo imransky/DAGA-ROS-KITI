@@ -1,0 +1,91 @@
+<?xml version="1.0"?>
+<!--
+  JETSON / HARDWARE, Option A: DAGA route + ROS move_base with dwa_local_planner.
+
+      roslaunch daga_guided_follower guided_nav.launch
+      roslaunch daga_guided_follower guided_nav.launch start_mavros:=true fcu_url:=/dev/ttyACM0:921600
+      roslaunch daga_guided_follower guided_nav.launch lidar_x:=0.25 lidar_z:=0.40   (measured mount)
+
+  DAGA (MATLAB) is the ONLY global planner and the only replanner; dwa_local_planner is the ONLY
+  local planner. No A*, no Navfn, no rotate / back-up recovery.
+
+  Needs, running separately (or start_mavros:=true): MAVROS connected to the Pixhawk, and the
+  RPLIDAR driver publishing sensor_msgs/LaserScan on $(arg scan_topic) with frame_id
+  $(arg lidar_frame). Packages on the Jetson (the user installs them):
+      sudo apt install ros-noetic-navigation
+  Then MATLAB, unchanged: DAGA_initial_mission_ros, then daga_ros_reroute_server_integrated.
+
+  The operator arms and selects GUIDED (RC or GCS) after the route is accepted
+  (/daga/initial/status INITIAL_UPLOADED_<id>_N_<n>). Nothing here arms or selects AUTO/GUIDED;
+  the supervisor selects HOLD at the end. Do NOT start daga_navigation's mission manager,
+  daga_simulation's local_avoidance or guided_follower.launch at the same time (the supervisor
+  refuses to drive if it sees them).
+
+  Clearance: the costmaps / DWA use a circle of 0.55 m (config/nav/costmap_footprint.yaml), so DWA
+  keeps about 0.30 m (1 ft) beside the body; the collision monitor slows down below 1 ft and
+  stops at 0.10 m from the true body. footprint_padding adds a hard margin on top of the circle.
+-->
+<launch>
+  <arg name="start_mavros" default="false"/>
+  <arg name="fcu_url" default="/dev/ttyACM0:921600"/>
+  <arg name="gcs_url" default=""/>
+
+  <arg name="scan_topic" default="/scan"/>
+  <arg name="lidar_frame" default="laser"/>            <!-- rplidar_ros default frame_id -->
+  <arg name="rewrite_scan_frame" default="false"/>
+  <arg name="lidar_x" default="0.10"/>                 <!-- ASSUMED until measured on KITI -->
+  <arg name="lidar_y" default="0.0"/>
+  <arg name="lidar_z" default="0.33"/>                 <!-- ASSUMED until measured on KITI -->
+  <arg name="lidar_yaw" default="0.0"/>
+  <arg name="scan_min_range_m" default="0.0"/>
+  <arg name="scan_max_range_m" default="0.0"/>
+
+  <arg name="cfg" default="$(find daga_guided_follower)/config/nav"/>   <!-- folder with the yaml files -->
+  <arg name="footprint_padding" default="0.0"/>
+  <arg name="v_max" default="0.5"/>
+  <arg name="w_max" default="1.0"/>
+  <arg name="nav_params" default="{}"/>
+  <arg name="dwa_params" default="{}"/>
+  <arg name="collision_params" default="{}"/>
+  <arg name="rviz" default="false"/>
+
+  <arg name="record" default="false"/>
+  <arg name="log_dir" default="$(env HOME)/.ros/guided_nav"/>
+
+  <include if="$(arg start_mavros)" file="$(find mavros)/launch/apm.launch">
+    <arg name="fcu_url" value="$(arg fcu_url)"/>
+    <arg name="gcs_url" value="$(arg gcs_url)"/>
+  </include>
+
+  <include file="$(find daga_guided_follower)/launch/include/guided_nav_stack.launch">
+    <arg name="scan_topic" value="$(arg scan_topic)"/>
+    <arg name="lidar_frame" value="$(arg lidar_frame)"/>
+    <arg name="rewrite_scan_frame" value="$(arg rewrite_scan_frame)"/>
+    <arg name="lidar_x" value="$(arg lidar_x)"/>
+    <arg name="lidar_y" value="$(arg lidar_y)"/>
+    <arg name="lidar_z" value="$(arg lidar_z)"/>
+    <arg name="lidar_yaw" value="$(arg lidar_yaw)"/>
+    <arg name="scan_restamp" value="never"/>           <!-- the RPLIDAR driver stamps with ROS time -->
+    <arg name="scan_min_range_m" value="$(arg scan_min_range_m)"/>
+    <arg name="scan_max_range_m" value="$(arg scan_max_range_m)"/>
+    <arg name="cfg" value="$(arg cfg)"/>
+    <arg name="footprint_padding" value="$(arg footprint_padding)"/>
+    <arg name="v_max" value="$(arg v_max)"/>
+    <arg name="w_max" value="$(arg w_max)"/>
+    <arg name="nav_params" value="$(arg nav_params)"/>
+    <arg name="dwa_params" value="$(arg dwa_params)"/>
+    <arg name="collision_params" value="$(arg collision_params)"/>
+    <arg name="rviz" value="$(arg rviz)"/>
+  </include>
+
+  <node if="$(arg record)" pkg="rosbag" type="record" name="guided_nav_bag"
+        args="-o $(arg log_dir)/bags/guided_nav
+              /mavros/state /mavros/global_position/global /mavros/local_position/pose
+              /mavros/local_position/odom /mavros/setpoint_raw/local /scan_nav /tf /tf_static
+              /daga/initial/route /daga/initial/status /daga/initial/goal_check /daga/reroute/request
+              /daga/reroute/route /daga/reroute/matlab_status /daga/reroute/jetson_status
+              /guided_nav/status /guided_nav/events /guided_nav/goal_status /guided_nav/route
+              /guided_nav/plan /guided_nav/drive /guided_nav/cmd_vel_raw /guided_nav/cmd_vel_safe
+              /collision_monitor/state /mavros_bridge/cmd /move_base/DagaPathPlanner/plan
+              /move_base/DWAPlannerROS/local_plan /move_base/result /move_base/status /rosout_agg"/>
+</launch>

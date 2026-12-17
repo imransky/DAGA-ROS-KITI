@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<!-- ArduRover 4.4.0 SITL (simulated Pixhawk) + MAVROS over an EXPLICIT endpoint.
+     MAVROS <-> SITL SERIAL0 tcp://127.0.0.1:5760 directly (like MAVROS <-> Pixhawk on the Jetson).
+     Optional observer GCS: tcp 127.0.0.1:5762 (SERIAL1). Avoid mission edits from a GCS while
+     DAGA runs: a GCS mission pull collides with MAVROS mission clear/push.
+     Debug alternative: set sitl_args to "(double-dash)wipe (double-dash)mavproxy" and fcu_url:=udp://:14550@
+     frame gazebo-rover : physics from Gazebo (start gazebo_rover.launch first)
+     frame rover-skid   : ArduPilot internal physics, no Gazebo (Stage-2 test) -->
+<launch>
+  <arg name="map_id" default="1"/>
+  <arg name="frame" default="gazebo-rover"/>
+  <arg name="sitl_args" default="--wipe"/>
+  <arg name="start_sitl" default="true"/>
+  <arg name="fcu_url" default="tcp://127.0.0.1:5760"/>
+
+  <node if="$(arg start_sitl)" pkg="daga_simulation" type="start_sitl.sh" name="ardurover_sitl"
+        args="--map $(arg map_id) --frame $(arg frame) $(arg sitl_args)" output="screen"/>
+
+  <include file="$(find mavros)/launch/apm.launch">
+    <arg name="fcu_url" value="$(arg fcu_url)"/>
+    <arg name="gcs_url" value=""/>
+    <arg name="tgt_system" value="1"/>
+    <arg name="tgt_component" value="1"/>
+    <!-- SITL opens tcp:5760 a few seconds after launch: let MAVROS retry -->
+    <arg name="respawn_mavros" value="true"/>
+  </include>
+</launch>
