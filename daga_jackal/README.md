@@ -177,7 +177,7 @@ priority over this stack.
 
 Checked, without starting any launch:
 
-* `python3 test/test_nav.py`: 83 unit tests pass (supervisor rules, collision monitor with the
+* `python3 test/test_nav.py`: 84 unit tests pass (supervisor rules, collision monitor with the
   Jackal body, costmap rules, enable gate, command limits, `map_to_odom`, independence, launch wiring).
 * `python3 test/offline_glue_check.py`: 5 of 5 cases pass (free, side, wall, goalbox, teleop). The
   three Python nodes run in one process against a fake ROS; it checks the wiring only.
