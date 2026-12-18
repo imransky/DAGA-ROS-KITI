@@ -19,10 +19,12 @@
   <arg name="map_id" default="1"/>
   <arg name="gui" default="true"/>
   <arg name="mock_matlab" default="false"/>
-  <arg name="mock_start_row" default="49"/>
-  <arg name="mock_start_col" default="11"/>
-  <arg name="mock_goal_row" default="2"/>
-  <arg name="mock_goal_col" default="29"/>
+  <!-- 0 0 = the home (calibration reference) cell of map_id, refGridRC in daga_map_config.m / daga_geo.MAP_CONFIGS -->
+  <arg name="mock_start_row" default="0"/>
+  <arg name="mock_start_col" default="0"/>
+  <!-- 0 0 = the calibration goal cell of map_id, goalGridRC in daga_map_config.m / daga_geo.MAP_CONFIGS -->
+  <arg name="mock_goal_row" default="0"/>
+  <arg name="mock_goal_col" default="0"/>
   <arg name="follow_route_start" default="false"/>
   <!-- goal-only missions: START = rover GPS (mock), list of goals, obstacle per mission -->
   <arg name="start_from_rover_gps" default="true"/>

@@ -18,8 +18,9 @@
 <launch>
   <arg name="map_id" default="1"/>
   <arg name="gui" default="true"/>
-  <arg name="start_row" default="49"/>
-  <arg name="start_col" default="11"/>
+  <!-- 0 0 = the home (calibration reference) cell of map_id, refGridRC in daga_map_config.m / daga_geo.MAP_CONFIGS -->
+  <arg name="start_row" default="0"/>
+  <arg name="start_col" default="0"/>
   <arg name="heading_deg" default="-1"/>  <!-- compass deg; -1 = face grid 'up' (-row) -->
   <arg name="verbose" default="false"/>
   <!-- where the URDF root sits in the simulator model frame (yaw_deg 180 turns the picture round) -->

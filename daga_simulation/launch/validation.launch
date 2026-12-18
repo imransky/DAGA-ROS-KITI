@@ -6,10 +6,12 @@
 <launch>
   <arg name="map_id" default="1"/>
   <arg name="gui" default="true"/>
-  <arg name="start_row" default="49"/>
-  <arg name="start_col" default="11"/>
-  <arg name="goal_row" default="2"/>
-  <arg name="goal_col" default="29"/>
+  <!-- 0 0 = the home (calibration reference) cell of map_id, refGridRC in daga_map_config.m / daga_geo.MAP_CONFIGS -->
+  <arg name="start_row" default="0"/>
+  <arg name="start_col" default="0"/>
+  <!-- 0 0 = the calibration goal cell of map_id, goalGridRC in daga_map_config.m / daga_geo.MAP_CONFIGS -->
+  <arg name="goal_row" default="0"/>
+  <arg name="goal_col" default="0"/>
   <arg name="spawn_obstacle" default="true"/>
   <arg name="obstacle_ahead_m" default="3.0"/>
   <arg name="obstacle_trigger_travel_m" default="2.0"/>

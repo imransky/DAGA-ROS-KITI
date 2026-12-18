@@ -54,8 +54,9 @@ class MockMatlab:
         rospy.init_node('mock_matlab_bridge')
         self.map_id = int(rospy.get_param('~map_id', 1))
         self.mission_id = int(rospy.get_param('~mission_id', 1))
-        self.start_rc = tuple(int(v) for v in rospy.get_param('~start_rc', [49, 11]))
-        self.goal_rc = tuple(int(v) for v in rospy.get_param('~goal_rc', [2, 29]))
+        # 0 0 (the launch default) = the map's calibration cells refGridRC / goalGridRC, see below
+        self.start_rc = tuple(int(v) for v in rospy.get_param('~start_rc', [0, 0]))
+        self.goal_rc = tuple(int(v) for v in rospy.get_param('~goal_rc', [0, 0]))
         self.initial_csv = rospy.get_param('~initial_csv', '')
         self.publish_initial = bool(rospy.get_param('~publish_initial', True))
         self.wait_fcu = bool(rospy.get_param('~wait_for_fcu', True))
@@ -73,6 +74,11 @@ class MockMatlab:
         self.cfg = geo.map_config(self.map_id)
         self.cal = geo.compute_calibration(self.cfg)
         self.G = geo.load_binary_map(self.cfg)
+        if min(self.start_rc) <= 0:
+            self.start_rc = tuple(int(v) for v in self.cfg['refGridRC'])
+        if min(self.goal_rc) <= 0:
+            self.goal_rc = tuple(int(v) for v in self.cfg['goalGridRC'])
+        self.goals = [self.goal_rc if min(g) <= 0 else g for g in self.goals]
 
         self.route_pub = rospy.Publisher('/daga/initial/route', Float64MultiArray, queue_size=1)
         self.rr_pub = rospy.Publisher('/daga/reroute/route', Float64MultiArray, queue_size=1)

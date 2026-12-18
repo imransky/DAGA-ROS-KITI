@@ -18,8 +18,9 @@
 <launch>
   <arg name="map_id" default="1"/>
   <arg name="gui" default="true"/>
-  <arg name="start_row" default="49"/>
-  <arg name="start_col" default="11"/>
+  <!-- 0 0 = the home (calibration reference) cell of map_id, refGridRC in daga_map_config.m / daga_geo.MAP_CONFIGS -->
+  <arg name="start_row" default="0"/>
+  <arg name="start_col" default="0"/>
   <arg name="heading_deg" default="-1"/>
   <arg name="sitl_args" default="--wipe"/>
 
@@ -28,8 +29,9 @@
 
   <!-- simulation-only opt-ins -->
   <arg name="mock_matlab" default="false"/>       <!-- Ubuntu-only MATLAB stand-in (NOT DAGA) -->
-  <arg name="mock_goal_row" default="2"/>
-  <arg name="mock_goal_col" default="29"/>
+  <!-- 0 0 = the calibration goal cell of map_id, goalGridRC in daga_map_config.m / daga_geo.MAP_CONFIGS -->
+  <arg name="mock_goal_row" default="0"/>
+  <arg name="mock_goal_col" default="0"/>
   <arg name="mock_initial_csv" default=""/>       <!-- optional MATLAB MapX_DAGA_initial_route_ROS.csv -->
   <arg name="manual_test_obstacle" default="false"/>
   <arg name="sim_auto_start" default="false"/>    <!-- arm + AUTO after INITIAL_UPLOADED (SIM ONLY) -->

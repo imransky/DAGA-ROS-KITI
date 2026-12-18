@@ -29,8 +29,11 @@
   <arg name="obstacle_size_m" default="0.6"/>
   <arg name="obstacles" default="[]"/>
 
-  <arg name="mock_goal_row" default="2"/>
-  <arg name="mock_goal_col" default="29"/>
+  <!-- 0 0 = the calibration goal cell of map_id, goalGridRC in daga_map_config.m / daga_geo.MAP_CONFIGS -->
+
+  <arg name="mock_goal_row" default="0"/>
+
+  <arg name="mock_goal_col" default="0"/>
   <!-- route_csv: replay a RECORDED DAGA route (mission record planned_path_initial.csv) instead of
        the mock bridge; set start_east / start_north / start_heading_deg to the start of that route -->
   <arg name="route_csv" default=""/>

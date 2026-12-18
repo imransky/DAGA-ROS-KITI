@@ -76,8 +76,10 @@ def kiti_sdf(plain_sdf, rp):
 def main():
     rospy.init_node('spawn_rover')
     map_id = int(rospy.get_param('~map_id', 1))
-    row = int(rospy.get_param('~start_row', 49))
-    col = int(rospy.get_param('~start_col', 11))
+    # 0 (the launch default) = the home cell of the map: refGridRC, the calibration reference
+    # (= SITL home) in daga_map_config.m / daga_geo.MAP_CONFIGS; map 1 (49,11), map 2 (40,16), ...
+    row = int(rospy.get_param('~start_row', 0))
+    col = int(rospy.get_param('~start_col', 0))
     hdg = float(rospy.get_param('~heading_deg', -1.0))
     name = rospy.get_param('~model_name', 'kiti_rover_sim')
     on_error = rospy.get_param('~on_error', 'plain')
@@ -86,6 +88,10 @@ def main():
     cfg = geo.map_config(map_id)
     cal = geo.compute_calibration(cfg)
     G = geo.load_binary_map(cfg)
+    if row <= 0 or col <= 0:
+        row, col = int(cfg['refGridRC'][0]), int(cfg['refGridRC'][1])
+        rospy.loginfo('No start cell given: rover starts at the home cell [%d,%d] of map %d.',
+                      row, col, map_id)
     if G[row - 1][col - 1] != 0:
         rospy.logfatal('Rover start cell [%d,%d] is an obstacle on map %d.', row, col, map_id)
         sys.exit(1)

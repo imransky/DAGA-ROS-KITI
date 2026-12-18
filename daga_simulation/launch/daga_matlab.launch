@@ -28,8 +28,9 @@
 <launch>
   <arg name="map_id" default="1"/>
   <arg name="gui" default="true"/>
-  <arg name="start_row" default="49"/>
-  <arg name="start_col" default="11"/>
+  <!-- 0 0 = the home (calibration reference) cell of map_id, refGridRC in daga_map_config.m / daga_geo.MAP_CONFIGS -->
+  <arg name="start_row" default="0"/>
+  <arg name="start_col" default="0"/>
   <arg name="obstacle_center_offset_m" default="1.0"/>
   <arg name="spawn_obstacle" default="true"/>
   <arg name="obstacle_ahead_m" default="3.0"/>
@@ -41,8 +42,9 @@
   <arg name="mock_matlab" default="false"/>
   <arg name="mock_start_row" default="$(arg start_row)"/>
   <arg name="mock_start_col" default="$(arg start_col)"/>
-  <arg name="mock_goal_row" default="2"/>
-  <arg name="mock_goal_col" default="29"/>
+  <!-- 0 0 = the calibration goal cell of map_id, goalGridRC in daga_map_config.m / daga_geo.MAP_CONFIGS -->
+  <arg name="mock_goal_row" default="0"/>
+  <arg name="mock_goal_col" default="0"/>
   <!-- move the rover to the MATLAB START before arming -->
   <!-- false: goal-only missions start at the rover (no teleport). true: legacy click-START -->
   <arg name="follow_route_start" default="false"/>
