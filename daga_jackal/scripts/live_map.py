@@ -25,7 +25,8 @@ import re
 import math
 import threading
 import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import socketserver
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import rospy
 from geometry_msgs.msg import TwistStamped
@@ -438,6 +439,12 @@ async function sprites() {
 })();
 </script></body></html>
 """
+
+
+class ThreadingHTTPServer(socketserver.ThreadingMixIn, HTTPServer):
+    """One thread per request. Python 3.7+ has this class in http.server; it is spelled out
+    here so the live map also runs on Python 3.6 (Ubuntu 18.04, ROS Melodic)."""
+    daemon_threads = True
 
 
 class Handler(BaseHTTPRequestHandler):

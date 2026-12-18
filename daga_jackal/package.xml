@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
-<package format="2">
+<package format="3">
   <name>daga_jackal</name>
-  <version>0.1.0</version>
+  <version>0.2.0</version>
   <description>DAGA navigation for a Clearpath Jackal, simulation and real robot, as ONE independent
     package (PhD validation of DAGA). DAGA (MATLAB) is the ONLY global planner and the only
     replanner; ROS move_base runs dwa_local_planner as the ONLY local planner on a rolling LiDAR
@@ -39,12 +39,21 @@
   <exec_depend>dwa_local_planner</exec_depend>
   <exec_depend>clear_costmap_recovery</exec_depend>
   <exec_depend>dynamic_reconfigure</exec_depend>
-  <exec_depend>tf2_ros</exec_depend>
+  <exec_depend>tf2_ros</exec_depend>   <!-- only its static_transform_publisher (launch files) -->
+  <exec_depend>tf2_msgs</exec_depend>  <!-- /tf messages, read and written by src/daga_jackal/tf_lite.py -->
   <exec_depend>mavros</exec_depend>
   <exec_depend>mavros_msgs</exec_depend>
   <exec_depend>rosbag</exec_depend>
   <exec_depend>twist_mux</exec_depend>
-  <exec_depend>python3-rospkg</exec_depend>
+  <!-- The nodes are Python 3 on every ROS 1 release (shebang python3).
+       ROS Noetic (Ubuntu 20.04): ROS itself is Python 3, the first line is all it needs.
+       ROS Melodic (Ubuntu 18.04): ROS itself is Python 2, so Python 3 needs its own copies of
+       the few plain-Python modules rospy imports. They MUST be the "-modules" packages: the
+       plain python3-rospkg conflicts with python-rospkg there and apt would remove ROS. -->
+  <exec_depend condition="$ROS_PYTHON_VERSION == 3">python3-rospkg</exec_depend>
+  <exec_depend condition="$ROS_PYTHON_VERSION == 2">python3-rospkg-modules</exec_depend>
+  <exec_depend condition="$ROS_PYTHON_VERSION == 2">python3-catkin-pkg-modules</exec_depend>
+  <exec_depend condition="$ROS_PYTHON_VERSION == 2">python3-netifaces</exec_depend>
   <exec_depend>python3-numpy</exec_depend>
   <exec_depend>python3-yaml</exec_depend>
   <!-- Simulation only (jackal_nav_sim.launch). On the real Jackal the robot's own software

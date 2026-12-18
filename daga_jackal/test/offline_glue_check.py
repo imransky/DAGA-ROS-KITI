@@ -3,19 +3,24 @@
 offline_glue_check.py - TEST TOOL ONLY. Not part of the navigation stack, never launched.
 
 Runs the three Python nodes of the stack (jackal_nav_supervisor, collision_monitor,
-jackal_base_bridge) in ONE process against a FAKE rospy / actionlib / tf2_ros: no roscore, no
+jackal_base_bridge) in ONE process against a FAKE rospy / actionlib: no roscore, no
 launch, no Gazebo. It checks the wiring only: DAGA topics, EKF origin, plan + acknowledgement +
 goal handshake, the reroute request payload, the operator's enable (nothing moves before it, it
 goes off at the end, the operator driving by hand pauses the mission without a reroute), the
 command sent to the Jackal's /cmd_vel, and that nothing is ever sent to the Pixhawk.
+TF is NOT faked: the package's own tf_lite.py runs here, on the fake topics /tf and /tf_static
+(the LiDAR mount comes in on /tf_static, as from the launch file's static publisher).
+Case "realtf" is the real robot's TF mode (map_to_odom): a stand-in for the Jackal's own EKF
+sends a DRIFTING odom -> base_link, and map -> odom from the bridge must make
+map -> base_link equal to the Pixhawk pose all the same.
 
 move_base + DWA + the costmap are C++ ROS nodes and cannot run here. A crude stand-in inside
 this file drives along the plan it was given and stops in front of anything (it never steers
 around an obstacle). It exists only so that the Python nodes have something to talk to.
 The reroute answer is a fixed hand-written route, not DAGA. Nothing here is a navigation result.
 
-    python3 test/offline_glue_check.py            # all five cases
-    python3 test/offline_glue_check.py wall       # one case: free | side | wall | goalbox | teleop
+    python3 test/offline_glue_check.py            # all six cases
+    python3 test/offline_glue_check.py wall       # one case: free | side | wall | goalbox | teleop | realtf
 
 Needs the ROS message packages on the Python path (source /opt/ros/noetic/setup.bash).
 """
@@ -30,7 +35,7 @@ import types
 import numpy as np
 
 PKG = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CASES = ('free', 'side', 'wall', 'goalbox', 'teleop')
+CASES = ('free', 'side', 'wall', 'goalbox', 'teleop', 'realtf')
 if len(sys.argv) < 2 or sys.argv[1] == 'all':
     bad = 0
     for case in CASES:
@@ -203,36 +208,16 @@ dynrec.client.Client = DynClient
 sys.modules['dynamic_reconfigure'] = dynrec
 sys.modules['dynamic_reconfigure.client'] = dynrec.client
 
-# ---- fake tf2_ros ----
-tf2 = types.ModuleType('tf2_ros')
-tf_sent = []
-
-
-class Buffer(object):
-    def __init__(self, cache_time=None):
-        pass
-
-    def lookup_transform(self, a, b, t, d=None):
-        from geometry_msgs.msg import TransformStamped
-        tr = TransformStamped()
-        tr.transform.translation.x, tr.transform.translation.z = 0.12, 0.23      # the LiDAR mount
-        tr.transform.rotation.w = 1.0
-        return tr
-
-
-tf2.Buffer = Buffer
-tf2.TransformListener = lambda b: None
-tf2.TransformBroadcaster = lambda: types.SimpleNamespace(sendTransform=tf_sent.append)
-tf2.LookupException = tf2.ConnectivityException = tf2.ExtrapolationException = ROSException
-sys.modules['tf2_ros'] = tf2
+# ---- TF: not faked. daga_jackal/tf_lite.py publishes and subscribes through the fake rospy above ----
 
 from actionlib_msgs.msg import GoalStatus                                        # noqa: E402
 from geographic_msgs.msg import GeoPointStamped                                  # noqa: E402
-from geometry_msgs.msg import PoseStamped, Twist                                 # noqa: E402
+from geometry_msgs.msg import PoseStamped, TransformStamped, Twist               # noqa: E402
 from mavros_msgs.msg import State                                                # noqa: E402
 from nav_msgs.msg import OccupancyGrid, Odometry                                 # noqa: E402
 from sensor_msgs.msg import LaserScan, NavSatFix                                 # noqa: E402
 from std_msgs.msg import Float64MultiArray, Header, String                       # noqa: E402
+from tf2_msgs.msg import TFMessage                                               # noqa: E402
 
 from daga_jackal import geo                                             # noqa: E402
 from daga_jackal.costgrid import CostGrid, inflate                      # noqa: E402
@@ -259,10 +244,30 @@ ORIGIN = (23.876776053, 90.320386733)         # map 1 reference cell (49,11) sin
 # the Pixhawk is a position sensor: connected, never armed, whatever mode it is in
 world = dict(mode='MANUAL', armed=False, w=World(), rover=Rover(0.0, 0.0, math.radians(90.0)), plan=None)
 assert PARAMS['/jackal_base_bridge/enable_mode'] == 'latch'          # the real robot's default is what is checked
+if SCEN == 'realtf':
+    PARAMS['/jackal_base_bridge/tf_mode'] = 'map_to_odom'            # what jackal_nav.launch sets on the real Jackal
 sup = load('jackal_nav_supervisor').JackalNavSupervisor()
 mon = load('collision_monitor').CollisionMonitorNode()
 bridge = load('jackal_base_bridge').JackalBaseBridge()
 T0 = clock['t']
+
+
+def tf_msg(parent, child, x, y, z, yaw, stamp=None):
+    t = TransformStamped()
+    t.header.frame_id, t.child_frame_id = parent, child
+    t.header.stamp = stamp if stamp is not None else FakeTime.now()
+    t.transform.translation.x, t.transform.translation.y, t.transform.translation.z = x, y, z
+    t.transform.rotation.z, t.transform.rotation.w = math.sin(yaw / 2), math.cos(yaw / 2)
+    return TFMessage([t])
+
+
+# the LiDAR mount, as the launch file's static_transform_publisher sends it (latched, once)
+for cb in list(subs.get('/tf_static', [])):
+    cb(tf_msg('base_link', 'laser_link', 0.12, 0.0, 0.23, 0.0))
+# case realtf: the Jackal's own EKF (wheels + IMU). It starts at zero in its own odom frame and
+# drifts: 2 % too long, turning a little too little. Stand-in, harness only.
+jackal_ekf = dict(x=0.0, y=0.0, yaw=0.0)
+tf_err = dict(pos=0.0, yaw=0.0, n=0)
 
 
 def pub(topic, m):
@@ -353,6 +358,10 @@ def tick():
     if not flags.get('started'):
         moved_before_enable['d'] = max(moved_before_enable['d'], math.hypot(r.x, r.y))
     r.step(v, w, dt)
+    e = jackal_ekf
+    e['x'] += 1.02 * r.v * dt * math.cos(e['yaw'])
+    e['y'] += 1.02 * r.v * dt * math.sin(e['yaw'])
+    e['yaw'] += 0.98 * r.w * dt + 0.0005
     min_clear['d'] = min(min_clear['d'], world['w'].min_body_distance(r.x, r.y, r.yaw))
     st = State(connected=True, armed=world['armed'], mode=world['mode'])
     pub('/mavros/state', st)
@@ -363,7 +372,18 @@ def tick():
     p.header.stamp, p.header.frame_id = now, 'map'
     p.pose.position.x, p.pose.position.y = r.x, r.y
     p.pose.orientation.z, p.pose.orientation.w = math.sin(r.yaw / 2), math.cos(r.yaw / 2)
+    if SCEN == 'realtf':
+        pub('/tf', tf_msg('odom', 'base_link', e['x'], e['y'], 0.0, e['yaw'], now))      # the Jackal's EKF
     pub('/mavros/local_position/pose', p)
+    if SCEN == 'realtf' and pubs['/tf'].msgs:
+        # by hand, without tf_lite: map -> odom (from the bridge) * odom -> base_link (Jackal EKF)
+        mo = pubs['/tf'].msgs[-1].transforms[0]
+        th = 2.0 * math.atan2(mo.transform.rotation.z, mo.transform.rotation.w)
+        bx = mo.transform.translation.x + math.cos(th) * e['x'] - math.sin(th) * e['y']
+        by = mo.transform.translation.y + math.sin(th) * e['x'] + math.cos(th) * e['y']
+        tf_err['pos'] = max(tf_err['pos'], math.hypot(bx - r.x, by - r.y))
+        tf_err['yaw'] = max(tf_err['yaw'], abs(geo.wrap(th + e['yaw'] - r.yaw)))
+        tf_err['n'] += 1
     o = Odometry()
     o.header = p.header
     o.twist.twist.linear.x, o.twist.twist.angular.z = r.v, r.w
@@ -392,7 +412,8 @@ def tick():
     # (the supervisor of v0.3.0 reads these costs). About 3 Hz.
     if k['n'] % 6 == 0:
         m = OccupancyGrid()
-        m.header.frame_id, m.header.stamp = 'odom', now
+        # the costmap's frame: odom in the simulation, map in the real robot's TF mode (the launch file)
+        m.header.frame_id, m.header.stamp = ('map' if SCEN == 'realtf' else 'odom'), now
         m.info.resolution, m.info.width, m.info.height = 0.05, 160, 160
         m.info.origin.position.x, m.info.origin.position.y = r.x - 4.0, r.y - 4.0
         a = np.zeros((160, 160), dtype=np.int16)
@@ -485,7 +506,21 @@ print('commands to /cmd_vel %d, max v %.2f, max |w| %.2f, last at t=%.1f s' % (
     (cmd_log[-1][0] - T0) if cmd_log else float('nan')))
 en = pubs['/jackal_base_bridge/enabled'].msgs
 print('enable states:', [m.data for m in pubs['/jackal_base_bridge/state'].msgs])
+tf_sent = [t for m in pubs['/tf'].msgs for t in m.transforms]         # everything the bridge put on /tf
 print('TF sent %d (last %s -> %s)' % (len(tf_sent), tf_sent[-1].header.frame_id, tf_sent[-1].child_frame_id))
+ekf_drift = 0.0
+if SCEN == 'realtf':
+    # how far the Jackal EKF drifted = how much map -> odom had to change from the first one sent to
+    # the last: both applied to the EKF's last position
+    def through(t):
+        th = 2.0 * math.atan2(t.transform.rotation.z, t.transform.rotation.w)
+        return (t.transform.translation.x + math.cos(th) * jackal_ekf['x'] - math.sin(th) * jackal_ekf['y'],
+                t.transform.translation.y + math.sin(th) * jackal_ekf['x'] + math.cos(th) * jackal_ekf['y'])
+    (ax, ay), (bx, by) = through(tf_sent[0]), through(tf_sent[-1])
+    ekf_drift = math.hypot(ax - bx, ay - by)
+    print('real-robot TF: the Jackal EKF stand-in drifted %.2f m over the mission; map -> base_link through TF is '
+          'off the Pixhawk pose by at most %.2e m, %.2e rad (%d poses)' % (
+              ekf_drift, tf_err['pos'], tf_err['yaw'], tf_err['n']))
 print('collision states seen:', sorted(set(m.data.split(' ')[0] for m in pubs['/collision_monitor/state'].msgs)))
 print('min footprint clearance %.2f m' % min_clear['d'])
 print('status:', pubs['/jackal_nav/status'].msgs[-1].data[:400])
@@ -497,7 +532,7 @@ print('errors logged:', errs[:5])
 final = goal_status[-1].split(' ')[0] if goal_status else 'NONE'
 # goalbox (v0.3.0): the rover stops beside the box and the mission ends as GOAL_REACHED with a note
 want = dict(free=('GOAL_REACHED', 0), side=('GOAL_REACHED', 0), wall=('GOAL_REACHED', 1), goalbox=('GOAL_REACHED', 0),
-            teleop=('GOAL_REACHED', 0))[SCEN]
+            teleop=('GOAL_REACHED', 0), realtf=('GOAL_REACHED', 0))[SCEN]
 note = 'note=stopped_beside_blocked_goal'
 checks = [
     ('goal status %s the note "stopped beside the blocked goal"' % ('has' if SCEN == 'goalbox' else 'has not'),
@@ -521,7 +556,9 @@ checks = [
      not any(t.startswith('/mavros/') for t in pubs) and set(n for n, _c in SrvProxy.calls) <= {'/mavros/cmd/command'}
      and all(c == 512 for _n, c in SrvProxy.calls)),
     ('TF odom -> base_link from the Pixhawk pose', bool(tf_sent) and tf_sent[-1].header.frame_id == 'odom'
-     and tf_sent[-1].child_frame_id == 'base_link'),
+     and tf_sent[-1].child_frame_id == 'base_link') if SCEN != 'realtf' else
+    ('real-robot TF: the bridge sends ONLY map -> odom (odom -> base_link stays the Jackal EKF\'s)',
+     bool(tf_sent) and all(t.header.frame_id == 'map' and t.child_frame_id == 'odom' for t in tf_sent)),
     ('no touch (footprint clearance > 0)', min_clear['d'] > 0.0),
     ('no error logged', not errs),
     ('lat/lon model is the Pixhawk\'s (ardupilot)', last_status.get('latlon_model') == 'ardupilot'),
@@ -529,6 +566,13 @@ checks = [
      and last_status['fix_vs_pose_m'] <= 0.02),
     ('LATLON_CHECK event after the mission', any(e.startswith('LATLON_CHECK model=ardupilot') for e in events)),
 ]
+if SCEN == 'realtf':
+    checks += [
+        ('real-robot TF: map -> base_link through TF equals the Pixhawk pose (1e-6) although the Jackal EKF drifts',
+         tf_err['n'] > 100 and tf_err['pos'] < 1e-6 and tf_err['yaw'] < 1e-6),
+        ('real-robot TF: the stand-in EKF really drifted (more than 0.2 m), so the check means something',
+         ekf_drift > 0.2),
+    ]
 if SCEN == 'teleop':
     quiet = [c for c in cmd_log if T0 + TELEOP[0] + 1.0 < c[0] < T0 + TELEOP[1] + 5.0]
     burst = [c for c in cmd_log if T0 + TELEOP[0] < c[0] <= T0 + TELEOP[0] + 1.0]

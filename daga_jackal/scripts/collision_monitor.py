@@ -17,19 +17,12 @@ import math
 
 import numpy as np
 import rospy
-import tf2_ros
 from geometry_msgs.msg import Twist
 from sensor_msgs.msg import LaserScan
 from std_msgs.msg import String
 
+from daga_jackal import tf_lite       # plain-Python TF: the same code on Noetic and on Melodic
 from daga_jackal.collision import DEFAULTS, STALE, CollisionMonitor, jackal_footprint
-
-
-def quat_to_matrix(q):
-    x, y, z, w = q.x, q.y, q.z, q.w
-    return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
-                     [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
-                     [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
 
 
 class CollisionMonitorNode(object):
@@ -48,8 +41,7 @@ class CollisionMonitorNode(object):
         self.tf_cache = {}
         self.last_state = None
         self.last_pub = 0.0
-        self.tfbuf = tf2_ros.Buffer()
-        self.tfl = tf2_ros.TransformListener(self.tfbuf)
+        self.tf_reader = tf_lite.TransformReader()
         self.pub = rospy.Publisher(g('~cmd_out', '/jackal_nav/cmd_vel_safe'), Twist, queue_size=1)
         self.state_pub = rospy.Publisher('~state', String, queue_size=5, latch=True)
         rospy.Subscriber(g('~scan', '/scan_nav'), LaserScan, self.scan_cb, queue_size=1, buff_size=1 << 20)
@@ -66,13 +58,12 @@ class CollisionMonitorNode(object):
         if frame in self.tf_cache:
             return self.tf_cache[frame]
         try:
-            tr = self.tfbuf.lookup_transform(self.base_frame, frame, rospy.Time(0), rospy.Duration(0.2))
-        except (tf2_ros.LookupException, tf2_ros.ConnectivityException, tf2_ros.ExtrapolationException) as e:
+            tr = self.tf_reader.lookup(self.base_frame, frame, timeout=0.2)
+        except tf_lite.TransformError as e:
             rospy.logwarn_throttle(5, '[collision_monitor] no TF %s <- %s (%s): commands are stopped'
                                    % (self.base_frame, frame, e))
             return None
-        t = tr.transform.translation
-        self.tf_cache[frame] = (quat_to_matrix(tr.transform.rotation), np.array([t.x, t.y, t.z]))
+        self.tf_cache[frame] = (np.array(tr.matrix()), np.array(tr.translation))
         return self.tf_cache[frame]
 
     def points(self):

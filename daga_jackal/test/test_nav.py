@@ -26,6 +26,7 @@ from daga_jackal.collision import (APPROACH, ESCAPE, FREE, IDLE, SLOW, STALE, ST
 from daga_jackal.costgrid import INSCRIBED, LETHAL, CostGrid, grid_from_points, inflate  # noqa: E402
 from daga_jackal.nav_supervisor import DONE, DRIVE, REROUTE_WAIT, NavSupervisorCore  # noqa: E402
 from daga_jackal.stream_rate import EXTRA1, POSITION, StreamRateKeeper  # noqa: E402
+from daga_jackal import tf_lite  # noqa: E402
 
 JACKAL = jackal_footprint()      # the Jackal's body (config/nav/footprint.yaml)
 
@@ -1080,6 +1081,357 @@ class TestRealRobotLaunch(unittest.TestCase):
         self.assertEqual(k.update(True, low)[:2], ([], ''))
         k.update(False, low)                                                            # link lost: start again
         self.assertEqual(k.update(True, low)[0], [POSITION])
+
+
+def tf7(x=0.0, y=0.0, z=0.0, roll=0.0, pitch=0.0, yaw=0.0):
+    """(tx, ty, tz, qx, qy, qz, qw) from a position and roll / pitch / yaw (the ROS fixed-axis order)."""
+    cr, sr, cp, sp, cy, sy = (math.cos(roll / 2), math.sin(roll / 2), math.cos(pitch / 2), math.sin(pitch / 2),
+                              math.cos(yaw / 2), math.sin(yaw / 2))
+    return (x, y, z, sr * cp * cy - cr * sp * sy, cr * sp * cy + sr * cp * sy,
+            cr * cp * sy - sr * sp * cy, cr * cp * cy + sr * sp * sy)
+
+
+def same_tf(a, b, tol=1e-9):
+    """Two transforms equal (a quaternion and its negative are the same rotation)."""
+    if max(abs(a[i] - b[i]) for i in range(3)) > tol:
+        return False
+    return min(max(abs(a[i] - b[i]) for i in range(3, 7)), max(abs(a[i] + b[i]) for i in range(3, 7))) <= tol
+
+
+class TestTfLite(unittest.TestCase):
+    """tf_lite.py: this package's own small TF (send one transform, read the latest one). It is
+    what lets the same Python 3 nodes run on Noetic and on Melodic (no tf2_ros / tf2_py)."""
+
+    def tree(self):
+        t = tf_lite.TransformTree()
+        t.set('map', 'odom', tf7(3.0, -2.0, 0.0, yaw=0.7), stamp=10.0)
+        t.set('odom', 'base_link', tf7(1.5, 0.4, 0.0, yaw=-0.3), stamp=9.5)
+        t.set('base_link', 'laser', tf7(0.12, 0.0, 0.23), static=True)
+        t.set('base_link', 'imu_link', tf7(-0.1, 0.05, 0.1, roll=0.02, pitch=-0.03, yaw=1.2), static=True)
+        return t
+
+    def test_compose_and_inverse(self):
+        a, b = tf7(1.0, 2.0, 0.5, 0.1, -0.2, 0.9), tf7(-0.4, 0.3, 0.2, -0.3, 0.25, -2.0)
+        self.assertTrue(same_tf(tf_lite.compose(a, tf_lite.inverse(a)), tf_lite.IDENTITY))
+        self.assertTrue(same_tf(tf_lite.compose(tf_lite.inverse(a), a), tf_lite.IDENTITY))
+        ab = tf_lite.compose(a, b)
+        self.assertTrue(same_tf(tf_lite.compose(tf_lite.inverse(a), ab), b))
+        self.assertTrue(same_tf(tf_lite.inverse(ab), tf_lite.compose(tf_lite.inverse(b), tf_lite.inverse(a))))
+        # a quarter turn to the left takes x to y; then the offset is added
+        q = tf_lite.compose(tf7(1.0, 0.0, 0.0, yaw=math.pi / 2), tf7(2.0, 0.0, 0.0))
+        self.assertTrue(same_tf(q, tf7(1.0, 2.0, 0.0, yaw=math.pi / 2)))
+        self.assertAlmostEqual(tf_lite.yaw_of_quat(tf7(yaw=-2.5)[3:]), -2.5, places=12)
+
+    def test_lookup_direct_chained_reversed_and_between_branches(self):
+        t = self.tree()
+        f = t.lookup('base_link', 'laser')                       # what the collision monitor asks for
+        self.assertEqual((f.target, f.source), ('base_link', 'laser'))
+        self.assertTrue(same_tf(f.translation + f.rotation, tf7(0.12, 0.0, 0.23)))
+        self.assertIsNone(f.stamp)                               # a static mount has no age
+        mb = t.lookup('map', 'base_link')
+        want = tf_lite.compose(tf7(3.0, -2.0, 0.0, yaw=0.7), tf7(1.5, 0.4, 0.0, yaw=-0.3))
+        self.assertTrue(same_tf(mb.translation + mb.rotation, want))
+        self.assertAlmostEqual(mb.yaw, 0.4, places=12)
+        self.assertEqual(mb.stamp, 9.5)                          # the older of the two moving links
+        back = t.lookup('base_link', 'map')
+        self.assertTrue(same_tf(back.translation + back.rotation, tf_lite.inverse(want)))
+        side = t.lookup('laser', 'imu_link')                     # two children of base_link
+        want_side = tf_lite.compose(tf_lite.inverse(tf7(0.12, 0.0, 0.23)),
+                                    tf7(-0.1, 0.05, 0.1, roll=0.02, pitch=-0.03, yaw=1.2))
+        self.assertTrue(same_tf(side.translation + side.rotation, want_side))
+        same = t.lookup('laser', 'laser')
+        self.assertTrue(same_tf(same.translation + same.rotation, tf_lite.IDENTITY))
+
+    def test_point_is_mapped_the_way_the_collision_monitor_uses_it(self):
+        """B = L . R^T + t with R, t from lookup(base_link, laser frame)."""
+        t = tf_lite.TransformTree()
+        mount = tf7(0.179, 0.01, 0.246, roll=math.pi, yaw=0.3)   # a LiDAR mounted upside down and turned
+        t.set('base_link', 'laser', mount, static=True)
+        f = t.lookup('base_link', 'laser')
+        R, off = np.array(f.matrix()), np.array(f.translation)
+        L = np.array([[1.0, 0.0, 0.0], [0.5, -2.0, 0.0], [-3.0, 0.25, 0.0]])
+        B = L.dot(R.T) + off
+        for i in range(len(L)):
+            want = tf_lite.compose(mount, (L[i, 0], L[i, 1], L[i, 2], 0.0, 0.0, 0.0, 1.0))[:3]
+            self.assertTrue(np.allclose(B[i], want, atol=1e-12))
+        self.assertTrue(np.allclose(R.dot(R.T), np.eye(3), atol=1e-12))
+        self.assertAlmostEqual(B[0][2], 0.246, places=12)        # a point on the scan plane stays at mount height
+
+    def test_unknown_and_unconnected_frames_are_errors_not_guesses(self):
+        t = self.tree()
+        with self.assertRaises(tf_lite.TransformError):
+            t.lookup('base_link', 'velodyne')
+        with self.assertRaises(tf_lite.TransformError):
+            tf_lite.TransformTree().lookup('odom', 'base_link')   # nothing received yet
+        t.set('world2', 'thing', tf7(1.0), static=True)          # a second, separate tree
+        with self.assertRaises(tf_lite.TransformError) as ctx:
+            t.lookup('map', 'thing')
+        self.assertIn('not connected', str(ctx.exception))
+
+    def test_bad_transforms_are_refused_like_tf2_does(self):
+        t = tf_lite.TransformTree()
+        self.assertFalse(t.set('a', 'b', (0, 0, 0, 0, 0, 0, 0)))                  # all-zero quaternion
+        self.assertFalse(t.set('a', 'b', (float('nan'), 0, 0, 0, 0, 0, 1)))
+        self.assertFalse(t.set('a', 'b', (0, 0, 0, 0, 0, 0.5, 0.5)))              # not unit length
+        self.assertFalse(t.set('a', 'a', tf7(1.0)))                               # a frame is not its own parent
+        self.assertFalse(t.set('', 'b', tf7(1.0)))
+        self.assertEqual((t.rejected, t.frames()), (5, []))
+        self.assertTrue(t.set('a', 'b', (1, 0, 0, 0, 0, 0.001, 1.0)))             # within tf2's tolerance: normalised
+        q = t.lookup('a', 'b').rotation
+        self.assertAlmostEqual(sum(c * c for c in q), 1.0, places=12)
+
+    def test_newest_wins_slashes_do_not_matter_and_a_loop_does_not_hang(self):
+        t = tf_lite.TransformTree()
+        t.set('/odom', '/base_link', tf7(1.0), stamp=1.0)
+        t.set('odom', 'base_link', tf7(2.0), stamp=2.0)
+        self.assertEqual(t.lookup('odom', '/base_link').translation[0], 2.0)
+        self.assertEqual(t.frames(), ['base_link', 'odom'])
+        t.set('base_link', 'odom', tf7(5.0), stamp=3.0)           # nonsense from a wrong publisher: a loop
+        try:
+            t.lookup('odom', 'base_link')
+        except tf_lite.TransformError:
+            pass                                                  # either answer is fine, hanging is not
+
+    def test_map_to_odom_closes_the_chain_on_the_pixhawk_pose(self):
+        """The real Jackal: its own EKF gives odom -> base_link (drifting), the bridge adds
+        map -> odom, and map -> base_link through TF must be the Pixhawk pose."""
+        t = tf_lite.TransformTree()
+        rs = np.random.RandomState(7)
+        for _ in range(200):
+            odom = (float(rs.uniform(-30, 30)), float(rs.uniform(-30, 30)), float(rs.uniform(-math.pi, math.pi)))
+            pix = (float(rs.uniform(-80, 80)), float(rs.uniform(-80, 80)), float(rs.uniform(-math.pi, math.pi)))
+            t.set('odom', 'base_link', tf7(odom[0], odom[1], 0.0, yaw=odom[2]), stamp=1.0)
+            ob = t.lookup('odom', 'base_link')                    # as in jackal_base_bridge.pose_cb
+            x, y, yaw = map_to_odom(pix, (ob.translation[0], ob.translation[1], ob.yaw))
+            t.set('map', 'odom', tf7(x, y, 0.0, yaw=yaw), stamp=1.0)
+            mb = t.lookup('map', 'base_link')
+            self.assertAlmostEqual(mb.translation[0], pix[0], places=9)
+            self.assertAlmostEqual(mb.translation[1], pix[1], places=9)
+            self.assertAlmostEqual(math.sin(mb.yaw - pix[2]), 0.0, places=9)
+            self.assertAlmostEqual(math.cos(mb.yaw - pix[2]), 1.0, places=9)
+
+    def test_same_answers_as_tf2_on_random_trees(self):
+        """Where the real tf2 can be imported (ROS Noetic), every lookup must agree with it.
+        All moving links carry one stamp: tf2 answers "latest" at the newest time COMMON to the
+        chain, tf_lite with the newest of each link; with one stamp the two are the same question.
+        (The nodes only ever ask for one moving link, or for a static mount.)"""
+        try:
+            import rospy
+            import tf2_py
+            from geometry_msgs.msg import TransformStamped
+        except Exception as e:                                    # Python 3 on Melodic: no tf2_py, by design
+            self.skipTest('tf2 is not importable here: %r' % e)
+        rs = np.random.RandomState(11)
+        compared = 0
+        for _trial in range(20):
+            core, mine = tf2_py.BufferCore(rospy.Duration(60.0)), tf_lite.TransformTree()
+            frames = ['f0']
+            for i in range(1, 9):
+                parent, child = frames[int(rs.randint(len(frames)))], 'f%d' % i
+                v = tf7(*[float(c) for c in rs.uniform(-3, 3, 3)] + [float(c) for c in rs.uniform(-math.pi, math.pi, 3)])
+                m = TransformStamped()
+                m.header.frame_id, m.child_frame_id, m.header.stamp = parent, child, rospy.Time(100)
+                (m.transform.translation.x, m.transform.translation.y, m.transform.translation.z,
+                 m.transform.rotation.x, m.transform.rotation.y, m.transform.rotation.z, m.transform.rotation.w) = v
+                static = bool(rs.randint(2))
+                (core.set_transform_static if static else core.set_transform)(m, 'test')
+                self.assertTrue(mine.set(parent, child, v, stamp=100.0, static=static))
+                frames.append(child)
+            for a in frames:
+                for b in frames:
+                    ref = core.lookup_transform_core(a, b, rospy.Time(0)).transform
+                    got = mine.lookup(a, b)
+                    self.assertTrue(same_tf(got.translation + got.rotation,
+                                            (ref.translation.x, ref.translation.y, ref.translation.z, ref.rotation.x,
+                                             ref.rotation.y, ref.rotation.z, ref.rotation.w), tol=1e-9), (a, b))
+                    compared += 1
+        self.assertEqual(compared, 20 * 81)
+
+    def test_reader_takes_real_tf_messages(self):
+        try:
+            import genpy
+            from geometry_msgs.msg import TransformStamped
+            from tf2_msgs.msg import TFMessage
+        except Exception as e:
+            self.skipTest('ROS messages are not importable here: %r' % e)
+
+        def msg(parent, child, v, sec):
+            m = TransformStamped()
+            m.header.frame_id, m.child_frame_id, m.header.stamp = parent, child, genpy.Time.from_sec(sec)
+            (m.transform.translation.x, m.transform.translation.y, m.transform.translation.z,
+             m.transform.rotation.x, m.transform.rotation.y, m.transform.rotation.z, m.transform.rotation.w) = v
+            return m
+
+        rd = tf_lite.TransformReader(subscribe=False)             # no ROS connection: fed by hand
+        with self.assertRaises(tf_lite.TransformError):
+            rd.lookup('base_link', 'laser')                       # timeout 0: answers at once
+        rd.feed(TFMessage([msg('base_link', '/laser', tf7(0.12, 0.0, 0.23), 0.0)]), static=True)
+        rd.feed(TFMessage([msg('odom', 'base_link', tf7(1.0, 2.0, 0.0, yaw=0.5), 50.25),
+                           msg('base_link', 'front_left_wheel_link', tf7(0.13, 0.19, 0.03, pitch=1.0), 50.25)]))
+        self.assertEqual(rd.received, 3)
+        f = rd.lookup('odom', 'laser', timeout=0.2)
+        self.assertTrue(same_tf(f.translation + f.rotation,
+                                tf_lite.compose(tf7(1.0, 2.0, 0.0, yaw=0.5), tf7(0.12, 0.0, 0.23))))
+        self.assertEqual(f.stamp, 50.25)
+
+
+class TestBothRosReleases(unittest.TestCase):
+    """The package has to run on ROS Noetic (Ubuntu 20.04, Python 3.8) AND on ROS Melodic (Ubuntu
+    18.04: ROS itself Python 2.7, these nodes Python 3.6). Rules that keep it that way."""
+
+    PY = sorted(glob.glob(os.path.join(PKG, 'scripts', '*.py')) + glob.glob(os.path.join(PKG, 'src', 'daga_jackal', '*.py')) +
+                glob.glob(os.path.join(PKG, 'test', '*.py')) + [os.path.join(PKG, 'setup.py')])
+    NODES = sorted(glob.glob(os.path.join(PKG, 'scripts', '*.py')) + glob.glob(os.path.join(PKG, 'src', 'daga_jackal', '*.py')))
+
+    @staticmethod
+    def dotted(node):
+        import ast
+        parts = []
+        while isinstance(node, ast.Attribute):
+            parts.append(node.attr)
+            node = node.value
+        if isinstance(node, ast.Name):
+            parts.append(node.id)
+            return '.'.join(reversed(parts))
+        return None
+
+    def test_every_file_is_python_3_6_syntax(self):
+        import ast
+        if sys.version_info < (3, 8):
+            self.skipTest('this interpreter is the old one itself: importing the files is the check')
+        self.assertGreater(len(self.PY), 25)
+        for f in self.PY:
+            ast.parse(read(f), f, feature_version=(3, 6))        # SyntaxError = newer syntax crept in
+
+    def test_no_python_module_that_melodic_builds_for_python_2_only(self):
+        import ast
+        # compiled against Python 2 only on Melodic (tf2_py, PyKDL, cv_bridge) or importing one of those;
+        # rosbag is plain Python but wants extra Python 3 modules there (Cryptodome, gnupg)
+        compiled_for_py2_on_melodic = {'tf', 'tf2_ros', 'tf2_py', 'tf_conversions', 'tf2_geometry_msgs', 'tf2_kdl',
+                                       'cv_bridge', 'PyKDL', 'rosbag'}
+        for f in self.NODES:
+            for node in ast.walk(ast.parse(read(f), f)):
+                mods = []
+                if isinstance(node, ast.Import):
+                    mods = [a.name for a in node.names]
+                elif isinstance(node, ast.ImportFrom) and node.module:
+                    mods = [node.module]
+                for m in mods:
+                    self.assertNotIn(m.split('.')[0], compiled_for_py2_on_melodic, '%s imports %s' % (os.path.basename(f), m))
+
+    def test_nothing_newer_than_python_3_6_from_the_standard_library(self):
+        import ast
+        newer_names = {      # name -> the Python that first had it
+            'http.server.ThreadingHTTPServer': '3.7', 'time.time_ns': '3.7', 'time.monotonic_ns': '3.7',
+            'time.perf_counter_ns': '3.7', 'datetime.fromisoformat': '3.7', 'datetime.datetime.fromisoformat': '3.7',
+            'asyncio.run': '3.7', 'contextlib.nullcontext': '3.7', 'queue.SimpleQueue': '3.7',
+            'math.dist': '3.8', 'math.prod': '3.8', 'math.isqrt': '3.8', 'math.comb': '3.8', 'math.perm': '3.8',
+            'shlex.join': '3.8', 'functools.cached_property': '3.8', 'statistics.fmean': '3.8',
+            'statistics.quantiles': '3.8', 'math.lcm': '3.9', 'math.nextafter': '3.9'}
+        newer_modules = {'dataclasses': '3.7', 'contextvars': '3.7', 'importlib.resources': '3.7', 'zoneinfo': '3.9',
+                         'graphlib': '3.9', 'tomllib': '3.11'}
+        newer_keywords = {'capture_output': '3.7', 'text': '3.7', 'dirs_exist_ok': '3.8', 'missing_ok': '3.8',
+                          'strict': '3.10'}
+        newer_methods = {'removeprefix': '3.9', 'removesuffix': '3.9', 'isascii': '3.7', 'bit_count': '3.10'}
+        for f in self.PY:
+            name = os.path.basename(f)
+            for node in ast.walk(ast.parse(read(f), f)):
+                if isinstance(node, ast.Attribute):
+                    self.assertNotIn(self.dotted(node), newer_names, name)
+                    self.assertNotIn(node.attr, newer_methods, name)
+                elif isinstance(node, ast.Import):
+                    for a in node.names:
+                        self.assertNotIn(a.name, newer_modules, name)
+                elif isinstance(node, ast.ImportFrom) and node.module:
+                    self.assertNotIn(node.module, newer_modules, name)
+                    for a in node.names:
+                        self.assertNotIn('%s.%s' % (node.module, a.name), newer_names, name)
+                        self.assertNotIn('%s.%s' % (node.module, a.name), newer_modules, name)
+                elif isinstance(node, ast.Call):
+                    for kw in node.keywords:
+                        self.assertNotIn(kw.arg, newer_keywords, '%s line %d' % (name, node.lineno))
+                    if self.dotted(node.func) == 'math.hypot':      # more than two numbers needs Python 3.8
+                        starred = any(isinstance(a, ast.Starred) for a in node.args)
+                        self.assertTrue(starred or len(node.args) == 2, '%s line %d' % (name, node.lineno))
+                    if isinstance(node.func, ast.Name):
+                        self.assertNotEqual(node.func.id, 'breakpoint', name)
+
+    def test_numpy_calls_exist_in_the_numpy_of_ubuntu_18_04(self):
+        """Ubuntu 18.04 has numpy 1.13. Every numpy name the nodes use is on this list (checked by
+        hand against numpy 1.13); a new name has to be checked before it is added here."""
+        import ast
+        in_numpy_1_13 = {
+            'abs', 'all', 'allclose', 'any', 'arange', 'arctan2', 'argmax', 'argmin', 'array', 'asarray', 'clip',
+            'concatenate', 'cos', 'cumsum', 'diff', 'exp', 'floor', 'frombuffer', 'full', 'hypot', 'inf', 'int16',
+            'int32', 'int8', 'isfinite', 'ix_', 'max', 'maximum', 'mgrid', 'min', 'minimum', 'nan', 'nonzero',
+            'partition', 'pi', 'random.RandomState', 'roll', 'round', 'searchsorted', 'sin', 'sqrt', 'stack', 'sum',
+            'uint8', 'vstack', 'where', 'zeros', 'ones', 'empty', 'linspace', 'sign', 'ceil', 'isnan', 'argsort',
+            'deg2rad', 'rad2deg', 'degrees', 'radians', 'float64', 'float32', 'bool_', 'ndarray', 'eye', 'dot'}
+        newer_keywords = {'initial': '1.15', 'where': '1.17', 'prepend': '1.16', 'append': '1.16'}
+        used = set()
+        for f in self.NODES:
+            for node in ast.walk(ast.parse(read(f), f)):
+                if isinstance(node, ast.Attribute):
+                    d = self.dotted(node)
+                    if d and d.startswith('np.'):
+                        used.add(d[3:])
+                if isinstance(node, ast.Call):
+                    d = self.dotted(node.func)
+                    if d and d.startswith('np.'):
+                        for kw in node.keywords:
+                            self.assertNotIn(kw.arg, newer_keywords, '%s %s line %d' % (os.path.basename(f), d, node.lineno))
+        used = set(u for u in used if not any(o.startswith(u + '.') for o in used))    # np.random.RandomState, not np.random
+        self.assertGreater(len(used), 30)
+        self.assertEqual(sorted(used - in_numpy_1_13), [])
+
+    def test_nodes_start_with_python3_and_live_map_has_its_own_server_class(self):
+        for f in glob.glob(os.path.join(PKG, 'scripts', '*.py')):
+            self.assertEqual(read(f).split('\n')[0], '#!/usr/bin/env python3', os.path.basename(f))
+            self.assertTrue(os.access(f, os.X_OK), os.path.basename(f))
+        live = read(os.path.join(PKG, 'scripts', 'live_map.py'))
+        self.assertIn('class ThreadingHTTPServer(socketserver.ThreadingMixIn, HTTPServer):', live)
+        for node in ('jackal_base_bridge.py', 'collision_monitor.py'):
+            text = read(os.path.join(PKG, 'scripts', node))
+            self.assertIn('from daga_jackal import tf_lite', text)
+            self.assertIn('tf_lite.TransformReader()', text)
+
+    def test_package_xml_asks_for_the_right_python_packages_on_each_release(self):
+        import xml.etree.ElementTree as ET
+        root = ET.parse(os.path.join(PKG, 'package.xml')).getroot()
+        self.assertEqual(root.get('format'), '3')                # conditions need format 3 (Melodic's catkin reads it)
+
+        def deps(ros_python_version):
+            out = set()
+            for d in root.findall('exec_depend'):
+                cond = d.get('condition')
+                if cond:
+                    m = re.match(r'^\$ROS_PYTHON_VERSION == ([23])$', cond)
+                    self.assertTrue(m, cond)
+                    if m.group(1) != ros_python_version:
+                        continue
+                out.add(d.text)
+            return out
+        noetic, melodic = deps('3'), deps('2')
+        self.assertIn('python3-rospkg', noetic)
+        # on Melodic the plain python3-rospkg conflicts with python-rospkg: apt would remove ROS itself
+        self.assertNotIn('python3-rospkg', melodic)
+        for need in ('python3-rospkg-modules', 'python3-catkin-pkg-modules', 'python3-netifaces', 'python3-numpy', 'python3-yaml'):
+            self.assertIn(need, melodic)
+        self.assertEqual(noetic - melodic, {'python3-rospkg'})
+        for both in ('tf2_msgs', 'tf2_ros', 'move_base', 'dwa_local_planner', 'mavros', 'actionlib', 'dynamic_reconfigure'):
+            self.assertIn(both, noetic & melodic)
+
+    def test_cpp_and_launch_files_use_nothing_newer_than_melodic_has(self):
+        cmake = read(os.path.join(PKG, 'CMakeLists.txt'))
+        self.assertIn('-std=c++14', cmake)                       # Melodic's compiler (GCC 7) and its ROS headers
+        self.assertNotIn('c++17', cmake)
+        self.assertIn('cmake_minimum_required(VERSION 3.0.2)', cmake)
+        for f in glob.glob(os.path.join(PKG, 'launch', '*.launch')) + glob.glob(os.path.join(PKG, 'launch', 'include', '*.launch')):
+            text = read(f)
+            self.assertNotIn('$(dirname)', text, os.path.basename(f))        # read differently by the two roslaunch versions
+        cpp = read(os.path.join(PKG, 'src', 'daga_path_planner.cpp')) + read(os.path.join(PKG, 'include', 'daga_jackal', 'daga_path_planner.h'))
+        for newer in ('std::optional', 'std::string_view', 'std::filesystem', 'std::variant', 'if constexpr', '[[nodiscard]]'):
+            self.assertNotIn(newer, cpp)
 
 
 if __name__ == '__main__':

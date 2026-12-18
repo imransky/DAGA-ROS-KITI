@@ -37,13 +37,13 @@ import math
 import threading
 
 import rospy
-import tf2_ros
 from geometry_msgs.msg import PoseStamped, TransformStamped, Twist, TwistStamped
 from mavros_msgs.msg import State
 from sensor_msgs.msg import Joy
 from std_msgs.msg import Bool, String
 from std_srvs.srv import SetBool, SetBoolResponse
 
+from daga_jackal import tf_lite       # plain-Python TF: the same code on Noetic and on Melodic
 from daga_jackal.base_gate import EnableGate, limit_command, map_to_odom
 
 TF_MODES = ('odom_to_base', 'map_to_odom', 'none')
@@ -94,11 +94,10 @@ class JackalBaseBridge(object):
         self.t_disabled = None
         self.state_text = None
 
-        self.tfb = tf2_ros.TransformBroadcaster()
-        self.tf_buf = None
+        self.tfb = tf_lite.TransformBroadcaster()
+        self.tf_reader = None
         if self.tf_mode == 'map_to_odom':
-            self.tf_buf = tf2_ros.Buffer(cache_time=rospy.Duration(5.0))
-            self.tf_listener = tf2_ros.TransformListener(self.tf_buf)
+            self.tf_reader = tf_lite.TransformReader()
         self.cmd_pub = rospy.Publisher(g('~cmd_out', '/cmd_vel'), Twist, queue_size=1)
         self.sent_pub = rospy.Publisher('~cmd', TwistStamped, queue_size=1)
         self.enabled_pub = rospy.Publisher('~enabled', Bool, queue_size=1)
@@ -143,13 +142,12 @@ class JackalBaseBridge(object):
             t.header.frame_id, t.child_frame_id = self.odom_frame, self.base_frame
         else:
             try:
-                ob = self.tf_buf.lookup_transform(self.odom_frame, self.base_frame, rospy.Time(0))
-            except (tf2_ros.LookupException, tf2_ros.ConnectivityException, tf2_ros.ExtrapolationException):
+                ob = self.tf_reader.lookup(self.odom_frame, self.base_frame)     # the latest one
+            except tf_lite.TransformError:
                 rospy.logwarn_throttle(5, '[jackal_base_bridge] tf_mode map_to_odom: no %s -> %s transform yet '
                                           '(is the Jackal EKF running?)' % (self.odom_frame, self.base_frame))
                 return
-            x, y, yaw = map_to_odom((x, y, yaw), (ob.transform.translation.x, ob.transform.translation.y,
-                                                  yaw_of(ob.transform.rotation)))
+            x, y, yaw = map_to_odom((x, y, yaw), (ob.translation[0], ob.translation[1], ob.yaw))
             t.header.frame_id, t.child_frame_id = self.map_frame, self.odom_frame
         t.transform.translation.x = x
         t.transform.translation.y = y

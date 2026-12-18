@@ -51,6 +51,7 @@ catkin_install_python(PROGRAMS
   # tools, run by hand
   scripts/build_world_from_daga_map.py
   scripts/coordinate_check.py
+  scripts/check_env.py
   DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION})
 # a shell script: NOT in catkin_install_python (that would make a Python relay of it in devel)
 install(PROGRAMS scripts/sim_start_sitl.sh DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION})

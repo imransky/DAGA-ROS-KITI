@@ -1,13 +1,16 @@
 # daga_jackal
 
 DAGA navigation for a **Clearpath Jackal**, in simulation and on the real robot, as **one
-independent ROS 1 (Noetic) package**. Version 0.1.0, written 2026-12-18.
+independent ROS 1 package** for **ROS Noetic and ROS Melodic**. Version 0.2.0 (2026-12-19:
+Melodic added, section 5.1); 0.1.0 was written 2026-12-18.
 
 **সংক্ষেপে (বাংলা):** এই প্যাকেজটা Jackal রোবটের জন্য আলাদা করে বানানো। KITI-র প্যাকেজগুলোর
 (`daga_guided_follower`, `daga_simulation`) কোনো ফাইল এটা ব্যবহার করে না, ওগুলোর কোনো ফাইল বদলায়ওনি।
 নিয়ম একই: DAGA (MATLAB) একমাত্র global planner, DWA একমাত্র local planner। অবস্থান আসে Pixhawk
 থেকে (শুধু সেন্সর হিসেবে, মোটর চালায় না, arm হয় না), আর DWA-র গতি সরাসরি Jackal-এর নিজের
 controller-এ যায় (`/cmd_vel`)। **এখনো কোনো launch চালানো হয়নি**: নিচের "What has been checked" দেখুন।
+একই প্যাকেজ ROS Noetic (VM, simulation) আর ROS Melodic (আসল Jackal-এর কম্পিউটার) দুটোতেই চলার মতো করে
+লেখা; Melodic-এ কী লাগে আর কী এখনো যাচাই হয়নি তা ৫.১ অংশে।
 
 ## 1. The rule (PhD validation of DAGA)
 
@@ -80,6 +83,9 @@ scripts/jackal_base_bridge.py    enable + checked command -> /cmd_vel; TF from t
 scripts/collision_monitor.py     safety filter on the raw LiDAR
 src/daga_path_planner.cpp        the nav_core plugin that plans nothing
 src/daga_jackal/base_gate.py     the enable rules and command limits (plain Python, unit-tested)
+src/daga_jackal/tf_lite.py       this package's own small TF (send one transform, read the latest): no tf2_ros,
+                                 so the same Python 3 nodes run on Noetic and on Melodic
+scripts/check_env.py             tool: is this computer ready? (imports, packages, plugin; starts nothing)
 urdf/jackal_daga.urdf.xacro      simulated Jackal + LiDAR + "Pixhawk" (ArduPilot plugin, no control channel)
 urdf/jackal_simple.urdf.xacro    built-in plain Jackal (no other package needed)
 config/nav/                      costmaps, DWA, supervisor, collision monitor, bridge
@@ -104,7 +110,48 @@ Without it the simulation uses the built-in plain Jackal (`jackal_model:=simple`
 masses, wheels and joints, drawn with boxes. `jackal_model:=auto` (default) picks Clearpath's
 model when it can be built and says which one it took.
 After that install ROS finds Clearpath's `jackal_description` under `/opt/ros/noetic`; the
-workspace holds no copy of it.
+workspace holds no copy of it. Installed on the VM on 2026-12-19: `auto` now takes Clearpath's
+model. That model also loads Clearpath's two Gazebo sensor plugins (hector GPS on `/navsat/fix`,
+with Clearpath's default reference 49.9 N 8.9 E, and hector IMU on `/imu/data`). Nothing in this
+package reads them: the position still comes only from the Pixhawk (SITL) through MAVROS.
+
+### 5.1 ROS Melodic (Ubuntu 18.04): the real Jackal's computer
+
+The Jackal here still runs ROS Melodic (the user's word, 2026-12-19). The same package, the same
+launch files and the same commands are used there; nothing is switched by hand.
+
+What is different on Melodic, and how the package deals with it:
+
+| On Melodic | In this package |
+|---|---|
+| ROS itself is Python 2.7 | The nodes are Python 3 on both releases (`#!/usr/bin/env python3`; Ubuntu 18.04 has Python 3.6). `rospy`, `actionlib`, `dynamic_reconfigure` and the message classes are plain Python and import under Python 3 once the few modules below are installed. |
+| `tf2_ros` for Python is compiled for Python 2 only | The nodes do not use it. `src/daga_jackal/tf_lite.py` does the two TF jobs (send one transform, read the latest one) with plain messages on `/tf` and `/tf_static`. The same code runs on Noetic, so the simulation tests the code the robot runs. move_base, RViz and the Jackal's own software keep the normal tf2. |
+| Python 3.6, numpy 1.13 | Nothing newer is used (`ThreadingHTTPServer` of the live map is spelled out). Unit tests keep it that way. |
+| move_base, DWA, costmap 1.16.7 instead of 1.17 | Same parameter names and defaults (compared one by one against the Melodic source); every key in `config/nav/` exists there. The `nav_core` plugin interface is identical. |
+
+On the Jackal's computer (needs internet and sudo, once):
+
+```
+sudo apt install python3-rospkg-modules python3-catkin-pkg-modules python3-yaml python3-numpy python3-netifaces \
+     ros-melodic-move-base ros-melodic-dwa-local-planner ros-melodic-clear-costmap-recovery \
+     ros-melodic-mavros ros-melodic-mavros-extras ros-melodic-geographic-msgs ros-melodic-twist-mux
+sudo /opt/ros/melodic/lib/mavros/install_geographiclib_datasets.sh
+```
+
+**Never `sudo apt install python3-rospkg` or `python3-catkin-pkg` on Melodic**: those two conflict with
+the Python 2 packages and apt would remove ROS Melodic itself. The `-modules` packages above are the
+right ones. If apt ever lists `ros-melodic-*` packages under "The following packages will be
+REMOVED", answer no.
+
+Then build in a catkin workspace on the robot and let the package check the computer:
+
+```
+cd ~/catkin_ws && catkin_make && source devel/setup.bash
+rosrun daga_jackal check_env.py        # starts nothing; lists what is missing and the apt line for it
+```
+
+The Gazebo simulation (`jackal_nav_sim.launch`) is meant for the Noetic VM and has not been tried
+on Melodic. What has and has not been checked for Melodic is in section 9.
 
 ## 6. Simulation
 
@@ -149,11 +196,12 @@ State: `/jackal_base_bridge/state` (`ENABLED` / `DISABLED <reason>`), also on th
 
 ## 8. Real robot (NOT RUN YET)
 
-`roslaunch daga_jackal jackal_nav.launch` on a ROS 1 Noetic computer that shares the ROS master
-with the Jackal. To settle before the first run:
+`roslaunch daga_jackal jackal_nav.launch` on the Jackal's own computer (ROS Melodic, section 5.1), or
+on another ROS 1 computer (Melodic or Noetic) that shares the ROS master with the Jackal. To settle
+before the first run:
 
-1. **ROS version of the Jackal.** This package is ROS 1 Noetic. A Jackal delivered with ROS 2
-   needs a bridge for `/cmd_vel` and the joystick topics, or its ROS 1 image.
+1. **ROS version of the Jackal.** ROS 1 Melodic (the user's word, 2026-12-19). This package runs on
+   Melodic and on Noetic; run `rosrun daga_jackal check_env.py` on the robot first (section 5.1).
 2. **Pixhawk as a sensor.** Fixed rigidly on the Jackal, arrow forward, GPS antenna with clear sky,
    compass away from the motors. Parameters: `SERVO1_FUNCTION 0`, `SERVO3_FUNCTION 0`. Never arm
    it. Compass calibration on the robot. The stack starts MAVROS itself
@@ -178,10 +226,13 @@ priority over this stack.
 
 Checked, without starting any launch:
 
-* `python3 test/test_nav.py`: 84 unit tests pass (supervisor rules, collision monitor with the
-  Jackal body, costmap rules, enable gate, command limits, `map_to_odom`, independence, launch wiring).
-* `python3 test/offline_glue_check.py`: 5 of 5 cases pass (free, side, wall, goalbox, teleop). The
-  three Python nodes run in one process against a fake ROS; it checks the wiring only.
+* `python3 test/test_nav.py`: 100 unit tests pass (supervisor rules, collision monitor with the
+  Jackal body, costmap rules, enable gate, command limits, `map_to_odom`, independence, launch wiring,
+  `tf_lite` including 1620 lookups compared with the real tf2, and the rules for the two ROS releases).
+* `python3 test/offline_glue_check.py`: 6 of 6 cases pass (free, side, wall, goalbox, teleop, realtf).
+  The three Python nodes run in one process against a fake ROS; it checks the wiring only. `realtf`
+  is the real robot's TF mode (`map_to_odom`): with a stand-in for the Jackal's EKF that drifts
+  4.3 m, `map → base_link` through TF stays on the Pixhawk pose (error below 1e-14 m).
 * `catkin_make --pkg daga_jackal` builds; pluginlib loads `daga_jackal/DagaPathPlanner` next to the
   rover's plugin.
 * The built-in Jackal model converts to SDF (`gz sdf -p`): four driven wheels, LiDAR, IMU sensor,
@@ -191,8 +242,23 @@ Checked, without starting any launch:
 **Not checked:** nothing has been run in Gazebo, with SITL, with MATLAB or on a robot. In
 particular still to be seen in the first simulation run: that SITL's EKF follows the Jackal with
 the plugin as a sensor only; how the skid-steer Jackal turns in Gazebo under DWA; the controller
-start-up. Clearpath's own model (`jackal_model:=stock`) could not be built here because
-`sick_tim` is not installed.
+start-up. Clearpath's own model (`jackal_model:=stock`, what `auto` takes since
+`jackal_description` was installed on 2026-12-19) converts from xacro without error (14 links, the
+same wheel joints, 18.6 kg) but has not been seen in Gazebo either.
+
+**For ROS Melodic (2026-12-19), checked by reading, not by running:** the Melodic releases of the
+Python libraries the nodes import (rospy 1.14.13, rosgraph, roslib, genpy 0.6.16, actionlib 1.12.1,
+dynamic_reconfigure 1.6.5) all parse as Python 3.6 and define every `rospy` name used here; the
+dynamic parameters of DWA, costmap, inflation and move_base 1.16.7 have the same names and
+defaults as Noetic's, and every key of `config/nav/` exists in that source; `nav_core`'s planner
+interface is identical; Melodic's catkin leaves a `python3` first line alone; roslaunch's parser
+differs only in things these launch files do not use; the rosdep names in `package.xml` exist.
+The package's own Python is held to Python 3.6 and numpy 1.13 by unit tests.
+
+**Not checked for Melodic:** the package has never been built or run on a Melodic computer, and
+never under a real Python 3.6. The first `catkin_make` and `check_env.py` on the Jackal are that
+test. Whether MAVROS and the navigation packages can still be installed with apt on the robot
+(Melodic is past its end of life) is not known either.
 
 ## 10. Useful topics
 
