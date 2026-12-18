@@ -9,7 +9,7 @@ standing-still URDF for RViz, STL and Collada reader), kiti_logo.py (the logo pl
 kiti_paint.py (the paint of the lower band), the drawing of scripts/kiti_model_check.py, and guards
 the launch / RViz files:
   * the picture never changes the simulated vehicle (physics, LiDAR, IMU, ArduPilot plugin),
-  * rover_model defaults to the plain box rover, so the launch is as before unless asked,
+  * rover_model defaults to kiti since 2026-12-18 (user); rover_model:=box gives the plain rover,
   * the display files start no node that plans, steers or sends a command.
 Tests that need kiti_description or daga_simulation next to this package are skipped without them.
 """
@@ -1738,7 +1738,7 @@ class TestDrawing(unittest.TestCase):
 class TestLaunchAndRvizFiles(unittest.TestCase):
     def test_default_is_the_plain_rover(self):
         s = read(os.path.join(PKG, 'launch', 'guided_nav_sim.launch'))
-        self.assertIn('<arg name="rover_model" default="box"/>', s)
+        self.assertIn('<arg name="rover_model" default="kiti"/>', s)   # default since 2026-12-18
         self.assertIn('<include unless="$(eval rover_model == \'kiti\')" file="$(find daga_simulation)/launch/gazebo_rover.launch">', s)
         self.assertEqual(s.count('gazebo_rover.launch">'), 1)
         self.assertEqual(s.count('<group if="$(eval rover_model == \'kiti\')">'), 1)

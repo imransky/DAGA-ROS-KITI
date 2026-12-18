@@ -6,8 +6,10 @@
       roslaunch daga_guided_follower guided_nav_sim.launch                     (real MATLAB, Map 1)
       roslaunch daga_guided_follower guided_nav_sim.launch mock_matlab:=true   (Ubuntu only, NOT DAGA)
       roslaunch daga_guided_follower guided_nav_sim.launch rviz:=true          (costmap, plans, footprint)
-      roslaunch daga_guided_follower guided_nav_sim.launch rover_model:=kiti rviz:=true
-                                       (the rover drawn as the real KITI in Gazebo and in RViz)
+      roslaunch daga_guided_follower guided_nav_sim.launch map_id:=2 rviz:=true
+                                       (map 2; the rover starts at the map's home cell and is drawn
+                                        as the real KITI in Gazebo and in RViz, both by default)
+      roslaunch daga_guided_follower guided_nav_sim.launch rover_model:=box   (plain box rover)
       roslaunch daga_guided_follower guided_nav_sim.launch route_csv:=<mission folder>/planned_path_initial.csv
                                        (TEST: drives a recorded DAGA route again, no MATLAB, nothing is planned)
 
@@ -26,10 +28,10 @@
   Gazebo rover model: 0.60 x 0.56 m, LiDAR at x 0.10, z 0.33 (laser_link). The costmaps and the
   collision monitor use the KITI size on purpose (body 0.640 x 0.558 m, from the STL parts since v0.3.4; costmap circle 0.55 m).
 
-  rover_model:=kiti changes the LOOK and, since v0.3.7, the LiDAR mount (x 0.196, z 0.645: on top at
+  rover_model:=kiti (the DEFAULT since 2026-12-18, user's wish) changes the LOOK and, since v0.3.7, the LiDAR mount (x 0.196, z 0.645: on top at
   the front as on the real KITI, args lidar_x / lidar_z): otherwise the same simulated vehicle, drawn with the STL parts of
   the real KITI (urdf/kiti_look.urdf; Gazebo: launch/include/gazebo_kiti.launch, RViz: launch/
-  include/kiti_model.launch + config/nav/guided_nav_kiti.rviz). rover_model:=box (default) is the
+  include/kiti_model.launch + config/nav/guided_nav_kiti.rviz). rover_model:=box is the
   launch as it was before v0.3.3. The kiti_description package is needed only with rover_model:=kiti.
 -->
 <launch>
@@ -42,7 +44,7 @@
   <arg name="sitl_args" default="--wipe"/>
 
   <!-- LOOK of the rover (display only): box = plain rover of daga_simulation | kiti = kiti_description -->
-  <arg name="rover_model" default="box"/>
+  <arg name="rover_model" default="kiti"/>
   <!-- where the kiti picture sits on the rover: metres, degrees (180 turns it round) -->
   <arg name="kiti_x" default="0.0"/>
   <arg name="kiti_y" default="0.0"/>
