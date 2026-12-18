@@ -8,7 +8,8 @@ Melodic added, section 5.1); 0.1.0 was written 2026-12-18.
 (`daga_guided_follower`, `daga_simulation`) কোনো ফাইল এটা ব্যবহার করে না, ওগুলোর কোনো ফাইল বদলায়ওনি।
 নিয়ম একই: DAGA (MATLAB) একমাত্র global planner, DWA একমাত্র local planner। অবস্থান আসে Pixhawk
 থেকে (শুধু সেন্সর হিসেবে, মোটর চালায় না, arm হয় না), আর DWA-র গতি সরাসরি Jackal-এর নিজের
-controller-এ যায় (`/cmd_vel`)। **এখনো কোনো launch চালানো হয়নি**: নিচের "What has been checked" দেখুন।
+controller-এ যায় (`/cmd_vel`)। **Gazebo-তে বা আসল রোবটে এখনো চালানো হয়নি**; শুধু Melodic-এর একটা
+container-এ headless টেস্ট (হিসাবের রোবট) পাস করেছে: নিচের "What has been checked" দেখুন।
 একই প্যাকেজ ROS Noetic (VM, simulation) আর ROS Melodic (আসল Jackal-এর কম্পিউটার) দুটোতেই চলার মতো করে
 লেখা; Melodic-এ কী লাগে আর কী এখনো যাচাই হয়নি তা ৫.১ অংশে।
 
@@ -45,6 +46,8 @@ Pixhawk (EKF3, RTK GPS) ──MAVROS──► pose, odom, fix  (read only; SERVO
 
 ## 2. Independent of the other packages
 
+* Own repository since 2026-12-19: `DAGA-ROS-Jackal` (private, `github.com/imransky/DAGA-ROS-Jackal`),
+  with this package at the repository root.
 * Own copies of everything it needs: navigation nodes, `nav_core` plugin (own library
   `libdaga_jackal_path_planner.so`, own class `daga_jackal/DagaPathPlanner`), maps, Gazebo worlds,
   live map, mission recorder, SITL start script.
@@ -97,6 +100,15 @@ test/melodic/                    Docker recipe + scripts: build and test the pac
 ```
 
 ## 5. Build
+
+Get the package into the workspace's `src` as `daga_jackal` (the repository is private, so the
+computer needs a GitHub login or a deploy key of its own):
+
+```
+cd ~/catkin_ws/src && git clone git@github.com:imransky/DAGA-ROS-Jackal.git daga_jackal
+```
+
+Then build:
 
 ```
 cd ~/catkin_ws && catkin_make --pkg daga_jackal && source devel/setup.bash
