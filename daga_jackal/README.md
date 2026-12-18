@@ -92,7 +92,8 @@ config/nav/                      costmaps, DWA, supervisor, collision monitor, b
 config/sim/                      Jackal wheel controller, twist_mux, SITL parameters
 maps/, worlds/                   DAGA maps 1-3 and their Gazebo worlds
 test/                            unit tests, offline glue check, plugin load check
-test/melodic/                    Docker recipe + script: build and test the package in a real ROS Melodic system
+test/melodic/                    Docker recipe + scripts: build and test the package in a real ROS Melodic system
+                                 (test_in_container.sh starts nothing; launch_in_container.sh starts the headless launch)
 ```
 
 ## 5. Build
@@ -240,7 +241,7 @@ before the first run:
 The e-stop button on the robot cuts the motors whatever ROS does. The joystick always has
 priority over this stack.
 
-## 9. What has been checked (2026-12-18), and what has not
+## 9. What has been checked (2026-12-18 and 19), and what has not
 
 Checked, without starting any launch:
 
@@ -286,11 +287,36 @@ move_base 1.16.7 have the same names and defaults as Noetic's and every key of `
 there; `nav_core`'s planner interface is identical; Melodic's catkin leaves a `python3` first line
 alone; the rosdep names in `package.xml` exist.
 
-**Not checked for Melodic:** nothing has been STARTED there: no roscore, no node, no launch, so
-move_base + DWA of Melodic have not driven anything yet (the headless `jackal_nav_fake.launch` in
-that container would be the next step). The container is not the Jackal: Clearpath's own packages,
-the robot's apt sources and its network are not in it. The simulation (`jackal_nav_sim.launch`) is
-not installed in the image and stays a Noetic matter.
+**Started on Melodic on 2026-12-19, the first time anything of this package ran there:** the headless
+`jackal_nav_fake.launch` in that container (network off), started by
+`test/melodic/launch_in_container.sh`. The ROS master and all nodes came up and stayed up: Melodic's
+own `move_base` 1.16.7 with `daga_jackal/DagaPathPlanner` and `dwa_local_planner/DWAPlannerROS`, and
+this package's nodes under Python 3.6. The route was a recorded DAGA route of map 1 (KITI mission
+`20261217_132248`, 5 waypoints, 54.2 m), sent by `sim_replay_route.py` the way MATLAB sends it:
+
+| Run | Result | Time | Distance to the goal | Smallest body clearance | Reroutes |
+|---|---|---|---|---|---|
+| free (`obstacle_ahead_m:=0`) | `GOAL_REACHED` | 108.0 s | 0.35 m | 0.39 m (a wall corner of the map) | 0 |
+| a 0.6 x 0.6 m box on the route line, 3 m ahead after 2 m of driving | `GOAL_REACHED` | 110.6 s | 0.33 m | 0.35 m (the box) | 0 |
+
+In both runs `/cmd_vel` came at 20 Hz, no node died, there was no ERROR line while driving, move_base
+never reported a missed control loop, and it aborted nothing. In the second run the supervisor changed
+the DWA weights through `dynamic_reconfigure` when the box appeared (path 24 / goal 32) and back ten
+seconds later (30 / 28); DWA went round the box, so no reroute was needed. Seen in the logs: "DWA
+planner failed to produce path" for single control cycles (once at waypoint 2 in the free run, five
+times in the run with the box; the next cycle had a path each time), and, only after Ctrl-C at the
+end, rospy 1.14's own `tcpros_base.py` writes `AttributeError: 'NoneType' object has no attribute
+'close'` into the node log files (its shutdown, after the mission).
+
+What these two runs are not: the robot is the kinematic stand-in of `sim_fake_jackal.py` (no Gazebo,
+no SITL, no wheel slip, a perfect position), the route is a replay (MATLAB was not there, so a reroute
+could not have been answered), and the same launch has not been run on Noetic, so there is no Noetic
+figure to compare these with.
+
+**Not checked for Melodic:** a reroute (it needs MATLAB) and the real-robot launch `jackal_nav.launch`
+(it needs the Jackal, MAVROS and the Pixhawk). The container is not the Jackal: Clearpath's own
+packages, the robot's apt sources and its network are not in it. The simulation
+(`jackal_nav_sim.launch`) is not installed in the image and stays a Noetic matter.
 
 ## 10. Useful topics
 
