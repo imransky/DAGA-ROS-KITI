@@ -48,7 +48,8 @@ Pixhawk (EKF3, RTK GPS) ──MAVROS──► pose, odom, fix  (read only; SERVO
 * Own names: node `/jackal_nav`, topics `/jackal_nav/...`, `/jackal_sim/...`, `/jackal_base_bridge/...`,
   logs in `~/.ros/daga_jackal`, results in this package's `results/`.
 * It finds, imports and launches nothing from `daga_guided_follower`, `daga_simulation`,
-  `daga_navigation` or the older Jackal packages in the workspace (a unit test checks this).
+  `daga_navigation` or the older Jackal packages (a unit test checks this). Those older packages
+  were moved out of the workspace on 2026-12-18, to `~/jackal_old_2026-12-18`.
 * Shared by nature, because there is one VM: Gazebo, ArduPilot SITL (`~/ardupilot`), the ArduPilot
   Gazebo plugin (`~/ardupilot_gazebo`), MAVROS, ports 5760 / 9002 / 9003 / 8080. So **never run a
   launch of this package together with a launch of the KITI packages.** The supervisor also
@@ -102,8 +103,8 @@ sudo apt install ros-noetic-jackal-description
 Without it the simulation uses the built-in plain Jackal (`jackal_model:=simple`): same sizes,
 masses, wheels and joints, drawn with boxes. `jackal_model:=auto` (default) picks Clearpath's
 model when it can be built and says which one it took.
-Note: the workspace has an older source copy of `jackal_description`; ROS finds that copy first,
-also after the apt install. Both are version 0.8.10.
+After that install ROS finds Clearpath's `jackal_description` under `/opt/ros/noetic`; the
+workspace holds no copy of it.
 
 ## 6. Simulation
 
