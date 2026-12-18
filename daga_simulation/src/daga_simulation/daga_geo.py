@@ -59,16 +59,21 @@ MAP_CONFIGS = {
             goalGps=(23.877200407, 90.320563464),
             imageBounds=(23.877213950000, 23.876762510000,
                          90.320283640000, 90.320774560000)),
-    2: dict(refGridRC=(44, 13), goalGridRC=(2, 32),
+    # Maps 2 and 3 since 2026-12-18 (user): NEW pictures, 1000 x 1000 px, cut 50 x 50 m north up,
+    # like map 1. The user's daga_map_config.m changed the two calibration cells and imageBounds;
+    # refGps / goalGps stayed the same. Before: map 2 ref (44,13) goal (2,32), bounds
+    # 23.878627777778, 23.878163888889, 90.321238888889, 90.321722222222; map 3 ref (42,23)
+    # goal (2,24), bounds 23.879725000000, 23.879269444444, 90.321194444444, 90.321683333333.
+    2: dict(refGridRC=(43, 13), goalGridRC=(2, 33),
             refGps=(23.878238888889, 90.321352777778),
             goalGps=(23.878605555556, 90.321552777778),
-            imageBounds=(23.878627777778, 23.878163888889,
-                         90.321238888889, 90.321722222222)),
-    3: dict(refGridRC=(42, 23), goalGridRC=(2, 24),
+            imageBounds=(23.878623040000, 23.878171600000,
+                         90.321233620000, 90.321724560000)),
+    3: dict(refGridRC=(41, 21), goalGridRC=(3, 22),
             refGps=(23.879355555556, 90.321402777778),
             goalGps=(23.879700000000, 90.321419444444),
-            imageBounds=(23.879725000000, 23.879269444444,
-                         90.321194444444, 90.321683333333)),
+            imageBounds=(23.879722470000, 23.879271030000,
+                         90.321204890000, 90.321695830000)),
 }
 
 # Manual regression test cells from daga_ros_reroute_server_integrated.m

@@ -18,9 +18,9 @@ function rt = daga_runtime_settings()
 %   true  = a 5-value reroute request inserts a manual test obstacle.
 %   false = dynamic obstacle is inserted only from an 8-value request.
 
-rt.mapId = 1;
+rt.mapId = 3;
 rt.jetsonIp = '192.168.0.170';
-rt.laptopIp = '192.168.0.132';
+rt.laptopIp = '192.168.0.103';
 rt.missionId = 1;
 rt.ackTimeoutSec = 15;
 
@@ -28,4 +28,5 @@ rt.ackTimeoutSec = 15;
 rt.simulationMode = false;
 rt.manualTestObstacle = false;
 rt.manualTestObstacleRadiusM = 1.5;
+%rt.routeClearanceM = 0.762;   % মিটারে: 1 ft = 0.305, 1.5 ft = 0.457, 2 ft = 0.61
 end
