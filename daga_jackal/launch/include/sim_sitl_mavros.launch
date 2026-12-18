@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<!-- SIMULATION ONLY. ArduRover 4.4.0 SITL as the Jackal's Pixhawk (POSITION SENSOR ONLY: no motor
+     output, never armed, see config/sim/jackal_sitl.params) + MAVROS over an explicit endpoint:
+     MAVROS <-> SITL SERIAL0 tcp://127.0.0.1:5760 directly (like MAVROS <-> Pixhawk on the robot).
+     Optional observer GCS: tcp 127.0.0.1:5762 (SERIAL1).
+     frame gazebo-rover : the motion comes from Gazebo (start sim_gazebo_jackal.launch too) -->
+<launch>
+  <arg name="map_id" default="1"/>
+  <arg name="frame" default="gazebo-rover"/>
+  <arg name="sitl_args" default="--wipe"/>
+  <arg name="start_sitl" default="true"/>
+  <arg name="fcu_url" default="tcp://127.0.0.1:5760"/>
+
+  <node if="$(arg start_sitl)" pkg="daga_jackal" type="sim_start_sitl.sh" name="ardurover_sitl"
+        args="--map $(arg map_id) --frame $(arg frame) $(arg sitl_args)" output="screen"/>
+
+  <include file="$(find mavros)/launch/apm.launch">
+    <arg name="fcu_url" value="$(arg fcu_url)"/>
+    <arg name="gcs_url" value=""/>
+    <arg name="tgt_system" value="1"/>
+    <arg name="tgt_component" value="1"/>
+    <!-- SITL opens tcp:5760 a few seconds after launch: let MAVROS retry -->
+    <arg name="respawn_mavros" value="true"/>
+  </include>
+</launch>

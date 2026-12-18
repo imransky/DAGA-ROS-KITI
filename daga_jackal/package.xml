@@ -1,0 +1,68 @@
+<?xml version="1.0"?>
+<package format="2">
+  <name>daga_jackal</name>
+  <version>0.1.0</version>
+  <description>DAGA navigation for a Clearpath Jackal, simulation and real robot, as ONE independent
+    package (PhD validation of DAGA). DAGA (MATLAB) is the ONLY global planner and the only
+    replanner; ROS move_base runs dwa_local_planner as the ONLY local planner on a rolling LiDAR
+    costmap. A thin nav_core plugin (daga_jackal/DagaPathPlanner) hands the DAGA route to DWA and
+    plans nothing. Localisation stays on a Pixhawk (ArduRover EKF3 + RTK GPS, read through MAVROS)
+    that is used as a SENSOR ONLY: it drives no motor and is never armed. The DWA command goes
+    straight to the Jackal base (cmd_vel, through the Jackal's twist_mux), gated by an operator
+    enable. Simulation: Gazebo + the Jackal model driven by its own wheel controller + ArduRover
+    SITL fed by Gazebo (sensor only). DAGA v2.2 topics and payloads are unchanged.
+    Self-contained: it holds its own copies of the navigation nodes, maps, worlds, live map and
+    mission recorder, and shares no file with daga_guided_follower / daga_simulation / daga_navigation.</description>
+  <maintainer email="user@example.com">DAGA User</maintainer>
+  <license>Research use</license>
+
+  <buildtool_depend>catkin</buildtool_depend>
+
+  <depend>roscpp</depend>
+  <depend>nav_core</depend>
+  <depend>costmap_2d</depend>
+  <depend>pluginlib</depend>
+  <depend>nav_msgs</depend>
+  <depend>geometry_msgs</depend>
+  <depend>std_msgs</depend>
+  <depend>tf2</depend>
+
+  <build_depend>rospy</build_depend>
+  <exec_depend>rospy</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>std_srvs</exec_depend>
+  <exec_depend>geographic_msgs</exec_depend>
+  <exec_depend>actionlib</exec_depend>
+  <exec_depend>actionlib_msgs</exec_depend>
+  <exec_depend>move_base_msgs</exec_depend>
+  <exec_depend>move_base</exec_depend>
+  <exec_depend>dwa_local_planner</exec_depend>
+  <exec_depend>clear_costmap_recovery</exec_depend>
+  <exec_depend>dynamic_reconfigure</exec_depend>
+  <exec_depend>tf2_ros</exec_depend>
+  <exec_depend>mavros</exec_depend>
+  <exec_depend>mavros_msgs</exec_depend>
+  <exec_depend>rosbag</exec_depend>
+  <exec_depend>twist_mux</exec_depend>
+  <exec_depend>python3-rospkg</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
+  <!-- Simulation only (jackal_nav_sim.launch). On the real Jackal the robot's own software
+       supplies the description and the wheel controller.
+       NOT a dependency, on purpose: Clearpath's jackal_description. With it installed
+       (sudo apt install ros-noetic-jackal-description) the simulated Jackal has the real look;
+       without it the built-in plain model is used (scripts/jackal_urdf.py, model:=auto). -->
+  <exec_depend>xacro</exec_depend>
+  <exec_depend>robot_state_publisher</exec_depend>
+  <exec_depend>gazebo_ros</exec_depend>
+  <exec_depend>gazebo_msgs</exec_depend>
+  <exec_depend>gazebo_ros_control</exec_depend>
+  <exec_depend>controller_manager</exec_depend>
+  <exec_depend>diff_drive_controller</exec_depend>
+  <exec_depend>joint_state_controller</exec_depend>
+  <exec_depend>rviz</exec_depend>
+
+  <export>
+    <nav_core plugin="${prefix}/daga_path_planner_plugin.xml"/>
+  </export>
+</package>

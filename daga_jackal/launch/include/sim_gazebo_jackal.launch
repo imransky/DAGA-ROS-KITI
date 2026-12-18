@@ -1,0 +1,69 @@
+<?xml version="1.0"?>
+<!--
+  SIMULATION ONLY. Gazebo Classic 11 world made from the DAGA map + the simulated Jackal:
+
+    worlds/map<map_id>.world   walls of the DAGA map; origin = the map's home cell = SITL home;
+                               +X North, +Y West
+    the Jackal                 urdf/jackal_daga.urdf.xacro (model: auto | stock | simple), spawned
+                               at grid cell [start_row, start_col] (0 0 = the map's home cell)
+    its wheels                 gazebo_ros_control + diff_drive_controller with the Jackal's own
+                               values (config/sim/control.yaml), fed like the real base:
+                               /cmd_vel -> twist_mux -> sim_jackal_glue -> /jackal_velocity_controller/cmd_vel
+    its "Pixhawk"              the ArduPilot Gazebo plugin WITHOUT a control channel: it reports
+                               the motion to ArduRover SITL (sim_sitl_mavros.launch) and moves nothing
+
+  Gazebo runs without ROS sim time (use_sim_time false), as in the Pixhawk-rover simulation:
+  SITL and MAVROS run on the wall clock.
+-->
+<launch>
+  <arg name="map_id" default="1"/>
+  <arg name="gui" default="true"/>
+  <arg name="start_row" default="0"/>
+  <arg name="start_col" default="0"/>
+  <arg name="heading_deg" default="-1"/>               <!-- compass deg; -1 = face grid 'up' (-row) -->
+  <arg name="jackal_model" default="auto"/>            <!-- auto | stock | simple, see scripts/jackal_urdf.py -->
+  <arg name="lidar_x" default="0.12"/>
+  <arg name="lidar_y" default="0.0"/>
+  <arg name="lidar_z" default="0.23"/>
+  <arg name="lidar_yaw" default="0.0"/>
+  <arg name="verbose" default="false"/>
+
+  <include file="$(find gazebo_ros)/launch/empty_world.launch">
+    <arg name="world_name" value="$(find daga_jackal)/worlds/map$(arg map_id).world"/>
+    <arg name="gui" value="$(arg gui)"/>
+    <arg name="paused" value="false"/>
+    <arg name="use_sim_time" value="false"/>
+    <arg name="verbose" value="$(arg verbose)"/>
+  </include>
+
+  <param name="robot_description"
+         command="$(find daga_jackal)/scripts/jackal_urdf.py model:=$(arg jackal_model) lidar_x:=$(arg lidar_x) lidar_y:=$(arg lidar_y) lidar_z:=$(arg lidar_z) lidar_yaw:=$(arg lidar_yaw)"/>
+
+  <node pkg="daga_jackal" type="sim_spawn_jackal.py" name="sim_spawn_jackal" output="screen">
+    <param name="map_id" value="$(arg map_id)"/>
+    <param name="start_row" value="$(arg start_row)"/>
+    <param name="start_col" value="$(arg start_col)"/>
+    <param name="heading_deg" value="$(arg heading_deg)"/>
+  </node>
+
+  <!-- TF of the robot's own parts (base_link -> laser_link, wheels, mounts) -->
+  <node pkg="robot_state_publisher" type="robot_state_publisher" name="robot_state_publisher">
+    <remap from="joint_states" to="/jackal_sim/joint_states"/>
+  </node>
+
+  <!-- the Jackal's wheel controllers (they start when the model is in Gazebo; the spawner waits up
+       to 120 s for it, Gazebo with the map and SITL can take a while to come up on the VM) -->
+  <rosparam command="load" file="$(find daga_jackal)/config/sim/control.yaml"/>
+  <node pkg="controller_manager" type="spawner" name="jackal_controller_spawner" output="screen"
+        args="--timeout 120 jackal_joint_publisher jackal_velocity_controller"/>
+
+  <!-- the Jackal's command path: /cmd_vel is its lowest-priority ("external") input -->
+  <node pkg="twist_mux" type="twist_mux" name="twist_mux">
+    <rosparam command="load" file="$(find daga_jackal)/config/sim/twist_mux.yaml"/>
+    <remap from="cmd_vel_out" to="/jackal_sim/cmd_vel_mux"/>
+  </node>
+  <node pkg="daga_jackal" type="sim_jackal_glue.py" name="sim_jackal_glue" output="screen">
+    <param name="cmd_in" value="/jackal_sim/cmd_vel_mux"/>
+    <param name="cmd_out" value="/jackal_velocity_controller/cmd_vel"/>
+  </node>
+</launch>

@@ -1,0 +1,16 @@
+# Clearpath Jackal J100, stock body with its bumpers: 0.508 m long x 0.430 m wide (Clearpath's
+# published external size; the wheels' outer faces are inside this width).
+#
+# Corners [x, y] in base_link (x forward, y left, metres). base_link is the middle of the robot,
+# between the four wheels, so the rectangle is symmetric.
+#
+# NOT included: anything bolted on that sticks out past the bumpers or the wheels (LiDAR bracket,
+# antenna mast, a wider top plate). If the real robot has such a part, make this rectangle larger.
+# The Pixhawk reports the position of ITS OWN place on the robot (or of the GPS antenna, see the
+# README): if that is not the middle of the robot, this is not corrected here, see the README
+# section "Where the Pixhawk sits".
+#
+# Used by the COLLISION MONITOR only (true body: stop at body + 0.10 m, slow at body + 1 ft,
+# see collision_monitor.yaml). The two costmaps / DWA use a circle instead:
+# costmap_footprint.yaml explains why.
+footprint: [[0.254, 0.215], [0.254, -0.215], [-0.254, -0.215], [-0.254, 0.215]]

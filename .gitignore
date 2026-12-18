@@ -5,6 +5,7 @@
 !/.gitignore
 !/README.md
 !/daga_guided_follower/
+!/daga_jackal/
 !/daga_navigation/
 !/daga_simulation/
 !/kiti_description/
@@ -12,6 +13,7 @@
 
 # Run results written by the launches, kept on the VM only
 /daga_guided_follower/results/
+/daga_jackal/results/
 /daga_simulation/results/*
 !/daga_simulation/results/README.md
 

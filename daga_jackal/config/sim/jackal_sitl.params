@@ -1,0 +1,24 @@
+# ArduRover 4.4.0 SITL parameter overrides for the Jackal simulation.
+# Loaded AFTER default_params/rover.parm + rover-skid.parm (frame gazebo-rover).
+#
+# THE PIXHAWK IS A POSITION SENSOR ONLY. It has no motor output and is never armed: the Jackal's
+# own wheel controller drives the robot from /cmd_vel. Set the same two values on the real
+# Pixhawk that rides on the Jackal.
+SERVO1_FUNCTION 0
+SERVO3_FUNCTION 0
+#
+# DAGA is the ONLY global planner: every ArduPilot avoidance / path-planning feature stays off
+# (they could not move anything here anyway).
+OA_TYPE         0
+AVOID_ENABLE    0
+FENCE_ENABLE    0
+RNGFND1_TYPE    0
+#
+# Telemetry stream rates on SERIAL0 (-> MAVROS), Hz
+SR0_POSITION    10
+SR0_EXTRA1      10
+SR0_EXTRA2      10
+SR0_EXTRA3      2
+SR0_EXT_STAT    2
+SR0_RAW_SENS    2
+SR0_RC_CHAN     2

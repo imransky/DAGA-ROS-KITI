@@ -1,0 +1,93 @@
+<?xml version="1.0"?>
+<!--
+  HEADLESS KINEMATIC TEST (no Gazebo, no ArduRover SITL):
+  sim_fake_jackal.py (unicycle that answers /cmd_vel like the Jackal's wheel controller + a
+  "Pixhawk" that only reports the position + ray-cast LiDAR) + the full navigation stack
+  (move_base + DWA + DagaPathPlanner + supervisor + collision monitor + bridge).
+
+  It only checks that the pieces work together. It is NOT a DAGA validation and NOT a
+  replacement for the Gazebo / SITL test (no wheel slip, no EKF, no real wheel controller).
+
+  The route comes from real MATLAB, or from a RECORDED DAGA route (route_csv). There is no
+  stand-in planner in this package.
+
+  Run it on a SPARE ROS master so it can never clash with another launch on the VM:
+      export ROS_MASTER_URI=http://localhost:11411
+      roslaunch -p 11411 daga_jackal jackal_nav_fake.launch route_csv:=<mission folder>/planned_path_initial.csv
+  Watch:  rostopic echo /jackal_nav/goal_status   /jackal_nav/events   /sim_fake_jackal/clearance
+
+  Obstacle: a box obstacle_ahead_m in front of the robot after obstacle_trigger_travel_m of
+  driving (obstacle_ahead_m:=0 for a free run); obstacles:="[[e, n, sx, sy, yaw_deg]]" for fixed
+  boxes in local ENU (metres from the reference cell of map_id).
+-->
+<launch>
+  <arg name="map_id" default="1"/>
+  <arg name="use_map" default="true"/>
+  <arg name="origin_lat" default="23.876776053"/>      <!-- map 1 reference cell [49, 11]; other map: its refGps -->
+  <arg name="origin_lon" default="90.320386733"/>
+  <arg name="start_east" default="0.0"/>
+  <arg name="start_north" default="0.0"/>
+  <arg name="start_heading_deg" default="20.0"/>
+  <arg name="obstacle_ahead_m" default="3.0"/>
+  <arg name="obstacle_trigger_travel_m" default="2.0"/>
+  <arg name="obstacle_lateral_m" default="0.0"/>
+  <arg name="obstacle_size_m" default="0.6"/>
+  <arg name="obstacles" default="[]"/>
+  <!-- route_csv: a RECORDED DAGA route (mission record planned_path_initial.csv); set start_east /
+       start_north / start_heading_deg to the start of that route. Empty: wait for MATLAB. -->
+  <arg name="route_csv" default=""/>
+  <arg name="on_reroute" default="fail"/>             <!-- fail | ignore (the replay cannot replan) -->
+  <arg name="enable_mode" default="auto"/>            <!-- auto | latch -->
+  <arg name="v_max" default="0.5"/>
+  <arg name="w_max" default="1.0"/>
+  <arg name="nav_params" default="{}"/>
+  <arg name="dwa_params" default="{}"/>
+  <arg name="collision_params" default="{}"/>
+  <arg name="bridge_params" default="{}"/>
+  <arg name="rviz" default="false"/>
+
+  <node pkg="daga_jackal" type="sim_fake_jackal.py" name="sim_fake_jackal" output="screen">
+    <param name="map_id" value="$(arg map_id)"/>
+    <param name="use_map" value="$(arg use_map)"/>
+    <param name="origin_lat" value="$(arg origin_lat)"/>
+    <param name="origin_lon" value="$(arg origin_lon)"/>
+    <param name="start_east" value="$(arg start_east)"/>
+    <param name="start_north" value="$(arg start_north)"/>
+    <param name="start_heading_deg" value="$(arg start_heading_deg)"/>
+    <param name="obstacle_ahead_m" value="$(arg obstacle_ahead_m)"/>
+    <param name="obstacle_trigger_travel_m" value="$(arg obstacle_trigger_travel_m)"/>
+    <param name="obstacle_lateral_m" value="$(arg obstacle_lateral_m)"/>
+    <param name="obstacle_size_m" value="$(arg obstacle_size_m)"/>
+    <rosparam param="obstacles" subst_value="true">$(arg obstacles)</rosparam>
+    <param name="cmd_topic" value="/cmd_vel"/>
+    <param name="laser_x_m" value="0.12"/>
+    <param name="scan_frame" value="laser_link"/>
+  </node>
+
+  <include file="$(find daga_jackal)/launch/include/jackal_nav_stack.launch">
+    <arg name="scan_topic" value="/scan"/>
+    <arg name="lidar_frame" value="laser_link"/>
+    <arg name="publish_lidar_tf" value="true"/>
+    <arg name="lidar_x" value="0.12"/>
+    <arg name="lidar_z" value="0.23"/>
+    <arg name="scan_restamp" value="auto"/>
+    <arg name="v_max" value="$(arg v_max)"/>
+    <arg name="w_max" value="$(arg w_max)"/>
+    <arg name="cmd_out" value="/cmd_vel"/>
+    <arg name="tf_mode" value="odom_to_base"/>
+    <arg name="enable_mode" value="$(arg enable_mode)"/>
+    <arg name="allow_auto_enable" value="true"/>        <!-- simulation: enable_mode auto is allowed -->
+    <arg name="joy_topic" value=""/>
+    <arg name="nav_params" value="$(arg nav_params)"/>
+    <arg name="dwa_params" value="$(arg dwa_params)"/>
+    <arg name="collision_params" value="$(arg collision_params)"/>
+    <arg name="bridge_params" value="$(arg bridge_params)"/>
+    <arg name="rviz" value="$(arg rviz)"/>
+  </include>
+
+  <node if="$(eval route_csv != '')" pkg="daga_jackal" type="sim_replay_route.py"
+        name="sim_replay_route" output="screen">
+    <param name="route_csv" value="$(arg route_csv)"/>
+    <param name="on_reroute" value="$(arg on_reroute)"/>
+  </node>
+</launch>

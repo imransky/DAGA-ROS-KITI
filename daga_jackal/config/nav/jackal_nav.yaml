@@ -1,0 +1,156 @@
+# jackal_nav_supervisor.py (node "jackal_nav"). Rules only: DAGA plans, DWA drives.
+rate: 10.0
+
+# ---- EKF origin (lat/lon <-> local ENU) ----
+origin_mode: auto                 # auto | gp_origin | paired | fixed (then origin_lat / origin_lon)
+origin_wait_s: 3.0
+route_origin_timeout_s: 15.0
+request_origin: true
+delay_compensation: true
+max_delay_comp_s: 0.25
+
+# ---- route / waypoints / goal ----
+densify_step_m: 0.10
+plan_back_m: 0.3
+wp_reached_m: 0.5
+goal_tolerance_m: 0.35
+goal_pass_tolerance_m: 0.8
+pose_timeout_s: 0.5
+costmap_timeout_s: 1.5
+
+# ---- DWA target (version 0.3.0): which part of the DAGA route DWA gets. Selection only. ----
+# dwa_local_planner refuses EVERY trajectory when the last point of its plan lies in the
+# keep-out band of an obstacle (closer than robot_radius) or cannot be reached through free
+# cells. So DWA gets the route from the rover up to a target that it can stand on and reach,
+# read from move_base's own local costmap (see nav_supervisor.py for the six cases).
+target_lookahead_m: 3.0           # the target is the DAGA route point this far ahead (= obstacle_range)
+target_reach_m: 3.6               # never farther than this from the rover (the costmap reaches 4 m)
+target_snap_m: 0.6                # route point in a keep-out band: closest free cell within this
+target_skip_ahead_m: 2.5          # obstacle on the route / on a waypoint: look this much farther for
+                                  # the first free route point behind it (DWA then goes round it)
+target_min_ahead_m: 0.2
+target_period_s: 0.4              # the target is chosen again this often
+target_start_radius_m: 0.2
+# A point of the handed part of the route that lies in a keep-out band or right beside one (the
+# DAGA route runs 0.5 m beside walls and touches wall corners on diagonal steps) is moved, on its
+# own, to the closest reachable cell with room, within target_snap_m; points in free space stay
+# where DAGA put them. Without it DWA stood still and turned on the spot at such a corner
+# (replay of test 2, 2026-12-15).
+shift_plan_points: true
+plan_shift_max_m: 0.7             # a point is moved at most this far (wall beside it 0.16 m, wall corner 0.66 m)
+plan_shift_guard_m: 0.8           # an obstacle ON the route (LiDAR-marked cells within blocker_core_m on both
+                                  # sides of the route line, more than plan_side_m each, or a point that would
+                                  # need more than plan_shift_max_m): nothing is moved this close to it; DWA
+                                  # goes round it with DAGA's line as its reference
+plan_side_m: 0.1
+plan_max_cost: 64                 # "room" = costmap cost 0..98 at most this: about 0.66 m from the obstacle,
+                                  # 0.11 m outside the band (a rover on the very edge slips into the band)
+hold_max_cost: 50                 # waiting before a blockage: on a cell with at most this cost (0..98)
+hold_resume_m: 0.3                # drive on when the target can move this far forward again
+# obstacle on an intermediate waypoint: the waypoint is WP_SKIPPED (not WP_REACHED) when the
+# rover passes it farther away than wp_skip_dist_m AND an obstacle sits on it: a LiDAR-marked
+# cell within wp_block_radius_m of the waypoint (a waypoint 0.5 m beside a wall does not count)
+wp_skip_dist_m: 0.75
+wp_block_radius_m: 0.35
+
+# ---- DAGA reroute rules (the rover stops first; one request at a time) ----
+# R1 route blocked: DWA cannot be given a target behind the obstacle (no free way past it in
+#    the costmap), or >= block_min_cells LiDAR-marked cells lie ON the route (within
+#    blocker_core_m, from block_skip_m to block_lookahead_m ahead), for block_persist_s, AND
+#    (move_base aborted OR the rover stood still for stopped_s)
+block_half_width_m: 0.55          # (only for the old route_block() helper)
+block_lookahead_m: 3.0            # = obstacle_range of the costmap (nothing is marked beyond it)
+block_skip_m: 0.3
+block_min_cells: 2
+block_persist_s: 2.0
+stop_v: 0.02
+stop_w: 0.05
+stopped_s: 3.0
+# R2 no progress along the route while move_base is driving
+progress_m: 0.3
+no_progress_timeout_s: 12.0
+# R3 move_base aborted this many times without progress; R4 off the route
+max_aborts: 3
+max_cte_m: 4.0
+# bookkeeping
+reroute_cooldown_s: 10.0          # no request within this time after a new route (v2.2)
+reroute_timeout_s: 90.0           # no answer from MATLAB -> FAILED
+max_reroutes: 0                   # OPEN DECISION A2: 0 = no cap; e.g. 3 = FAILED after 3 reroutes
+# Stuck guard: this many reroute requests in a row from (almost) the same spot, i.e. the rover
+# moved less than stuck_move_m between them -> no further request, FAILED + stop (operator).
+# Without it a rover that cannot move asks DAGA again every 12 s for ever. 0 = off.
+max_reroutes_without_progress: 3
+stuck_move_m: 0.5
+# obstacle sent to DAGA (8-value request, v2.2 payload unchanged)
+# Rover waiting before a blockage: the lethal costmap cell INSIDE blocker_corridor_m around the
+# route, in the blocker_ahead_m after the waiting point, that is closest to the route line.
+# Any other reroute (no progress, aborts): only a lethal cell ON the route (blocker_core_m), so
+# a wall that the route merely runs beside is not reported to DAGA as a new obstacle.
+# If there is none, no obstacle is invented: the request has 5 values (MATLAB then replans on
+# its static map only).
+blocker_corridor_m: 0.6
+blocker_core_m: 0.35
+blocker_ahead_m: 2.5
+obstacle_center_offset_m: 1.0     # request obstacle = blocker + 1.0 m along the ray (v2.2 practice)
+obstacle_radius_m: 1.0
+
+# ---- obstacle on the goal (user rule of 2026-12-15): go there, stop BESIDE it, mission complete ----
+# The goal lies in an obstacle or in its keep-out band: DWA's target becomes the closest free
+# cell beside the goal that it can reach (rover's side first). The mission ends there as
+# GOAL_REACHED ... by=follower note=stopped_beside_blocked_goal; dist= is the distance to the
+# real goal. Only if no such place exists within goal_snap_m: GOAL_BLOCKED (stop, no reroute).
+goal_snap_m: 2.0
+goal_side_w: 0.3
+goal_keep_m: 0.2
+goal_pocket_m2: 3.0               # goal inside a closed free pocket smaller than this = covered (large obstacle)
+goal_beside_tolerance_m: 0.2      # the mission ends this close to that place (or when DWA reports it reached)
+goal_side_tol_m: 0.1              # that place is never behind the obstacle (unseen by the LiDAR)
+
+# ---- rover inside a keep-out band (version 0.3.0) ----
+# dwa_local_planner rejects every trajectory that STARTS in a keep-out band, so a rover that got
+# into one (a hidden wall corner came into view; a tracking error) would stand there for ever and
+# no new DAGA route could move it. After escape_after_s the local costmap's robot radius is made
+# escape_radius_m (still more than the circle round the Jackal's body, 0.333 m) so that DWA ITSELF drives
+# out; it goes back to robot_radius when the rover's cell cost is escape_done_cost or less, or
+# after escape_max_s. The collision monitor (true body + 0.10 m) is not changed.
+escape_enabled: true
+escape_after_s: 1.5
+escape_radius_m: 0.45
+escape_done_cost: 50
+escape_max_s: 8.0
+escape_pause_s: 3.0
+plan_refresh_s: 2.0               # the unchanged plan is published again at least this often
+
+# ---- obstacle ON the route: DWA's "go round" weights (version 0.3.0) ----
+# Stock DWA leaves the route line to go round an obstacle only when its goal weight is above its
+# path weight; with path above goal it stood in front of a box on a waypoint, or crept into the
+# 1.24 m gap between the box and a wall although the other side was open, and asked DAGA
+# (headless replay, 2026-12-16: 2 of 2). With goal above path all the time it goes round (3 of 3)
+# but drives 0.1 - 0.2 m beside a FREE route (median, against 0.01 m). So the two weights of
+# dwa_local_planner are switched by dynamic reconfigure: these values while lethal cells sit on the
+# route within the look-ahead (the "blocked" of the status), the values of dwa_local_planner.yaml
+# again pass_off_s after the route is clear. DWA itself is unchanged and picks every trajectory.
+pass_enabled: true
+pass_path_bias: 24.0
+pass_goal_bias: 32.0
+pass_off_s: 2.0
+
+# ---- lat/lon <-> metres of the Pixhawk EKF frame (version 0.3.1) ----
+# ardupilot: the conversion ArduPilot itself uses (LATLON_TO_M, longitude scale at the middle
+#            latitude). A DAGA waypoint then lands where the Pixhawk puts that lat/lon. Use this.
+# wgs84:     the WGS84 radii. 0.51 % shorter north-south at 23.9 N: 0.5 m per 100 m on the real
+#            robot. (The Gazebo walls of this package are placed with the ardupilot conversion.)
+# Check in a run: "fix_vs_pose_m" in /jackal_nav/status stays at a few centimetres with the
+# right model.
+latlon_model: ardupilot
+
+# ---- misc ----
+plan_frame: map
+status_rate: 2.0
+# The operator's enable (jackal_base_bridge.py, see base_bridge.yaml): no goal and frozen timers
+# while it is off or not heard for enable_timeout_s.
+enable_topic: /jackal_base_bridge/enabled
+enable_timeout_s: 0.5
+# Nodes of the Pixhawk-rover stacks: this node does not drive while one of them is running.
+conflicting_nodes: [/daga_mission_manager, /local_avoidance, /guided_follower, /guided_nav, /mavros_bridge,
+                    /sim_guided_starter]

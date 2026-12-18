@@ -14,6 +14,7 @@ Not yet driven on the real robot.
 | `matlab/` | The whole Windows "DAGA New" folder: DAGA planner, initial mission script, reroute server, maps. Its `daga_mission_manager.py` is an older copy; the one in use is in `daga_navigation/` |
 | `daga_guided_follower/` | Jetson navigation in GUIDED mode: DAGA route + move_base/DWA, collision monitor, MAVROS bridge |
 | `daga_simulation/` | Gazebo worlds, SITL launch files, live map, recorders, validation |
+| `daga_jackal/` | The same DAGA + DWA navigation for a Clearpath Jackal, simulation and real robot; an independent package that uses no file of the others (see its README; not run yet) |
 | `daga_navigation/` | DAGA v2.2 mission manager (AUTO mode) |
 | `kiti_description/` | KITI robot model (URDF, STL parts, logo) |
 

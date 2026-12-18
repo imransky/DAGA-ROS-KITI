@@ -1,0 +1,175 @@
+<?xml version="1.0"?>
+<!--
+  VM SIMULATION of the Jackal (Gazebo 11 + ArduRover 4.4.0 SITL + MAVROS):
+  DAGA route + ROS move_base with dwa_local_planner (the only local planner), on a Clearpath Jackal.
+
+      roslaunch daga_jackal jackal_nav_sim.launch                        (real MATLAB, map 1)
+      roslaunch daga_jackal jackal_nav_sim.launch map_id:=2 rviz:=true
+      roslaunch daga_jackal jackal_nav_sim.launch jackal_model:=simple   (built-in plain Jackal)
+      roslaunch daga_jackal jackal_nav_sim.launch enable_mode:=latch     (drive only after
+                     rosservice call /jackal_base_bridge/set_enable "data: true"  , as on the real robot)
+      roslaunch daga_jackal jackal_nav_sim.launch route_csv:=<mission folder>/planned_path_initial.csv
+                     (TEST: drives a recorded DAGA route again, no MATLAB, nothing is planned)
+
+  A package of its own: it starts nothing from daga_guided_follower / daga_simulation and must
+  never run at the same time as one of their launch files (one Gazebo, one SITL, one ROS master).
+
+  Who does what
+    MATLAB DAGA           the route (/daga/initial/route) and every reroute. The ONLY planner.
+    move_base + DWA       drives along the route on the LiDAR costmap. The ONLY local planner.
+    ArduRover SITL        the Pixhawk: works out the position (EKF3) from what Gazebo reports.
+                          SENSOR ONLY: no motor output, never armed, no GUIDED.
+    the Jackal            its own wheel controller, driven from /cmd_vel through its twist_mux.
+    jackal_base_bridge    passes the checked DWA command to /cmd_vel while the operator's enable is on.
+                          enable_mode:=auto (the default HERE, simulation only): always on.
+
+  Sequence: MATLAB route -> jackal_nav accepts it (INITIAL_UPLOADED_<id>) -> move_base / DWA drives
+  on the DAGA route -> obstacle (sim_spawn_obstacle) -> DWA passes it if the costmap leaves room,
+  otherwise the robot stops and DAGA is asked for a reroute -> GOAL_REACHED, robot stopped.
+  Results: <results_dir>/missions/ (mission_recorder), live map http://<VM IP>:8080.
+
+  The simulated Jackal: 0.508 x 0.430 m, LiDAR on the top plate at x 0.12, z 0.23 (frame
+  laser_link; ASSUMED, the real robot's LiDAR is not known yet). The costmap circle is 0.55 m,
+  the same as on the Pixhawk rover, on purpose (config/nav/costmap_footprint.yaml).
+-->
+<launch>
+  <arg name="map_id" default="1"/>
+  <arg name="gui" default="true"/>
+  <!-- 0 0 = the home (calibration reference) cell of map_id, refGridRC in daga_geo.MAP_CONFIGS -->
+  <arg name="start_row" default="0"/>
+  <arg name="start_col" default="0"/>
+  <arg name="heading_deg" default="-1"/>
+  <arg name="sitl_args" default="--wipe"/>
+
+  <!-- the Jackal in Gazebo -->
+  <arg name="jackal_model" default="auto"/>             <!-- auto | stock | simple (look only) -->
+  <arg name="lidar_x" default="0.12"/>
+  <arg name="lidar_y" default="0.0"/>
+  <arg name="lidar_z" default="0.23"/>
+  <arg name="lidar_yaw" default="0.0"/>
+
+  <!-- navigation stack -->
+  <arg name="cfg" default="$(find daga_jackal)/config/nav"/>   <!-- folder with the yaml files -->
+  <arg name="footprint_padding" default="0.0"/>
+  <arg name="v_max" default="0.5"/>
+  <arg name="w_max" default="1.0"/>
+  <arg name="enable_mode" default="auto"/>              <!-- auto (simulation) | latch | hold -->
+  <arg name="nav_params" default="{}"/>
+  <arg name="dwa_params" default="{}"/>
+  <arg name="collision_params" default="{}"/>
+  <arg name="bridge_params" default="{}"/>
+  <arg name="rviz" default="false"/>
+  <arg name="rviz_config" default="$(find daga_jackal)/config/nav/jackal_nav.rviz"/>
+
+  <!-- TEST ONLY: replay a recorded DAGA route (CSV with lat, lon columns) instead of MATLAB.
+       The robot must stand where that mission started (start_row / start_col). A reroute request is
+       answered with FAILED_<id> (on_reroute:=fail) because the replay cannot plan. -->
+  <arg name="route_csv" default=""/>
+  <arg name="on_reroute" default="fail"/>
+
+  <!-- SIM ONLY: a test obstacle on the route -->
+  <arg name="spawn_obstacle" default="true"/>
+  <arg name="obstacle_at" default="ahead"/>                 <!-- ahead | goal | wp:<k> -->
+  <arg name="obstacle_ahead_m" default="3.0"/>
+  <arg name="obstacle_trigger_travel_m" default="2.0"/>
+  <arg name="obstacle_lateral_m" default="0.0"/>
+  <arg name="obstacle_size_m" default="0.6"/>
+  <arg name="obstacle_width_m" default="$(arg obstacle_size_m)"/>
+  <arg name="obstacle_shape" default="box"/>
+  <arg name="obstacle_each_mission" default="false"/>
+
+  <!-- read-only observers -->
+  <arg name="live_map" default="true"/>
+  <arg name="live_map_port" default="8080"/>
+  <arg name="mission_recorder" default="true"/>
+  <arg name="results_dir" default="$(find daga_jackal)/results/sim"/>
+  <arg name="missions_dir" default="$(arg results_dir)/missions"/>
+  <arg name="log_dir" default="$(env HOME)/.ros/daga_jackal"/>
+  <arg name="record" default="false"/>                      <!-- rosbag, a few MB/min -->
+
+  <include file="$(find daga_jackal)/launch/include/sim_gazebo_jackal.launch">
+    <arg name="map_id" value="$(arg map_id)"/>
+    <arg name="gui" value="$(arg gui)"/>
+    <arg name="start_row" value="$(arg start_row)"/>
+    <arg name="start_col" value="$(arg start_col)"/>
+    <arg name="heading_deg" value="$(arg heading_deg)"/>
+    <arg name="jackal_model" value="$(arg jackal_model)"/>
+    <arg name="lidar_x" value="$(arg lidar_x)"/>
+    <arg name="lidar_y" value="$(arg lidar_y)"/>
+    <arg name="lidar_z" value="$(arg lidar_z)"/>
+    <arg name="lidar_yaw" value="$(arg lidar_yaw)"/>
+  </include>
+
+  <include file="$(find daga_jackal)/launch/include/sim_sitl_mavros.launch">
+    <arg name="map_id" value="$(arg map_id)"/>
+    <arg name="frame" value="gazebo-rover"/>
+    <arg name="sitl_args" value="$(arg sitl_args)"/>
+  </include>
+
+  <include file="$(find daga_jackal)/launch/include/jackal_nav_stack.launch">
+    <arg name="scan_topic" value="/scan"/>
+    <arg name="lidar_frame" value="laser_link"/>        <!-- frame of the simulated LiDAR -->
+    <arg name="publish_lidar_tf" value="false"/>        <!-- robot_state_publisher has it from the model -->
+    <arg name="scan_restamp" value="auto"/>             <!-- Gazebo stamps /scan with sim time -->
+    <arg name="cfg" value="$(arg cfg)"/>
+    <arg name="footprint_padding" value="$(arg footprint_padding)"/>
+    <arg name="v_max" value="$(arg v_max)"/>
+    <arg name="w_max" value="$(arg w_max)"/>
+    <arg name="cmd_out" value="/cmd_vel"/>
+    <arg name="tf_mode" value="odom_to_base"/>          <!-- no Jackal EKF in this simulation -->
+    <arg name="enable_mode" value="$(arg enable_mode)"/>
+    <arg name="allow_auto_enable" value="true"/>        <!-- simulation: enable_mode auto is allowed -->
+    <arg name="nav_params" value="$(arg nav_params)"/>
+    <arg name="dwa_params" value="$(arg dwa_params)"/>
+    <arg name="collision_params" value="$(arg collision_params)"/>
+    <arg name="bridge_params" value="$(arg bridge_params)"/>
+    <arg name="goal_status_mirror_topic" value="/jackal_sim/goal_status"/>
+    <arg name="events_mirror_topic" value="/jackal_sim/events"/>
+    <arg name="rviz" value="$(arg rviz)"/>
+    <arg name="rviz_config" value="$(arg rviz_config)"/>
+  </include>
+
+  <node if="$(arg spawn_obstacle)" pkg="daga_jackal" type="sim_spawn_obstacle.py"
+        name="sim_spawn_obstacle" output="screen">
+    <param name="map_id" value="$(arg map_id)"/>
+    <param name="at" value="$(arg obstacle_at)"/>
+    <param name="ahead_m" value="$(arg obstacle_ahead_m)"/>
+    <param name="trigger_travel_m" value="$(arg obstacle_trigger_travel_m)"/>
+    <param name="lateral_m" value="$(arg obstacle_lateral_m)"/>
+    <param name="size_m" value="$(arg obstacle_size_m)"/>
+    <param name="width_m" value="$(arg obstacle_width_m)"/>
+    <param name="shape" value="$(arg obstacle_shape)"/>
+    <param name="each_mission" value="$(arg obstacle_each_mission)"/>
+  </node>
+
+  <node if="$(eval route_csv != '')" pkg="daga_jackal" type="sim_replay_route.py"
+        name="sim_replay_route" output="screen">
+    <param name="route_csv" value="$(arg route_csv)"/>
+    <param name="on_reroute" value="$(arg on_reroute)"/>
+  </node>
+
+  <node if="$(arg live_map)" pkg="daga_jackal" type="live_map.py" name="live_map" output="screen">
+    <param name="port" value="$(arg live_map_port)"/>
+    <param name="map_id" value="$(arg map_id)"/>
+  </node>
+
+  <node if="$(arg mission_recorder)" pkg="daga_jackal" type="mission_recorder.py"
+        name="mission_recorder" output="screen">
+    <param name="out_dir" value="$(arg missions_dir)"/>
+  </node>
+
+  <node if="$(arg record)" pkg="rosbag" type="record" name="jackal_nav_bag"
+        args="-o $(arg log_dir)/bags/jackal_nav
+              /mavros/state /mavros/global_position/global /mavros/local_position/pose
+              /mavros/local_position/odom /scan_nav /tf /tf_static
+              /daga/initial/route /daga/initial/status /daga/initial/goal_check /daga/reroute/request
+              /daga/reroute/route /daga/reroute/matlab_status /daga/reroute/jetson_status
+              /jackal_sim/obstacle /jackal_sim/events /jackal_sim/goal_status
+              /jackal_nav/status /jackal_nav/events /jackal_nav/goal_status /jackal_nav/route
+              /jackal_nav/plan /jackal_nav/drive /jackal_nav/cmd_vel_raw /jackal_nav/cmd_vel_safe
+              /collision_monitor/state /jackal_base_bridge/cmd /jackal_base_bridge/enabled
+              /jackal_base_bridge/state /cmd_vel /jackal_velocity_controller/cmd_vel
+              /jackal_velocity_controller/odom /move_base/DagaPathPlanner/plan
+              /move_base/DWAPlannerROS/local_plan /move_base/result /move_base/status
+              /gazebo/model_states /rosout_agg"/>
+</launch>

@@ -1,0 +1,13 @@
+# collision_monitor.py - safety filter after DWA (raw LiDAR, footprint from footprint.yaml).
+# It only scales the command down or stops it. See daga_jackal/collision.py.
+stop_margin_m: 0.10          # footprint + 0.10 m: nothing may come closer
+slow_margin_m: 0.305         # body + 1 ft: closer than this -> speed x slow_ratio
+slow_ratio: 0.5
+ttc_horizon_s: 1.5           # the commanded arc is checked this far ahead
+ttc_dt_s: 0.1
+escape_horizon_s: 0.5
+escape_tolerance_m: 0.005
+check_range_m: 3.0
+min_points: 3                # LiDAR returns needed to trigger (one stray return is ignored)
+scan_timeout_s: 0.5          # no fresh scan -> stop
+ignore_inside_footprint: true
