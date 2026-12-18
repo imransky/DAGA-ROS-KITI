@@ -27,6 +27,11 @@ PY_MODULES = [
     ('catkin_pkg', 'python3-catkin-pkg-modules', 'python3-catkin-pkg'),
     ('netifaces', 'python3-netifaces', 'python3-netifaces'),
 ]
+# nice to have: the nodes run without them (module, apt package, what is lost without it)
+OPTIONAL_MODULES = [
+    ('PIL', 'python3-pil', 'no DAGA walls on the live map; the headless test has no walls'),
+    ('matplotlib', 'python3-matplotlib', 'no picture (.png) in the mission record; the .csv files are still written'),
+]
 # module -> ROS package (apt: ros-<distro>-<name with dashes>)
 ROS_MODULES = [
     ('rospy', 'rospy'), ('std_msgs.msg', 'std_msgs'), ('std_srvs.srv', 'std_srvs'),
@@ -72,6 +77,15 @@ def main():
             problems.append(mod)
             apt.append(pkg)
 
+    optional = []
+    for mod, pkg, lost in OPTIONAL_MODULES:
+        try:
+            importlib.import_module(mod)
+            line(True, mod)
+        except Exception:
+            print('  optional %s is missing: %s   ->  %s' % (mod, lost, pkg))
+            optional.append(pkg)
+
     print('\nROS Python modules the nodes import (under THIS Python):')
     for mod, pkg in ROS_MODULES:
         try:
@@ -109,7 +123,8 @@ def main():
                 rp.get_path(pkg)
                 line(True, pkg)
             except Exception:
-                line(False, pkg, '->  %s' % ros_apt(pkg))
+                line(False, pkg, 'not built or not sourced: catkin_make, then source devel/setup.bash'
+                     if pkg == 'daga_jackal' else '->  %s' % ros_apt(pkg))
                 problems.append(pkg)
                 if pkg != 'daga_jackal':
                     apt.append(ros_apt(pkg))
@@ -118,8 +133,10 @@ def main():
 
     apt = sorted(set(apt))
     print()
+    if optional:
+        print('Optional:\n    sudo apt install %s' % ' '.join(optional))
     if not problems:
-        print('RESULT: ready. Nothing is missing on this computer.')
+        print('RESULT: ready. Nothing %sis missing on this computer.' % ('needed ' if optional else ''))
         return 0
     print('RESULT: %d thing(s) missing.' % len(problems))
     if apt:

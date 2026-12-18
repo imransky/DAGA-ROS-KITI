@@ -92,6 +92,7 @@ config/nav/                      costmaps, DWA, supervisor, collision monitor, b
 config/sim/                      Jackal wheel controller, twist_mux, SITL parameters
 maps/, worlds/                   DAGA maps 1-3 and their Gazebo worlds
 test/                            unit tests, offline glue check, plugin load check
+test/melodic/                    Docker recipe + script: build and test the package in a real ROS Melodic system
 ```
 
 ## 5. Build
@@ -132,11 +133,28 @@ What is different on Melodic, and how the package deals with it:
 On the Jackal's computer (needs internet and sudo, once):
 
 ```
+sudo apt update
 sudo apt install python3-rospkg-modules python3-catkin-pkg-modules python3-yaml python3-numpy python3-netifaces \
+     python3-pil python3-matplotlib \
      ros-melodic-move-base ros-melodic-dwa-local-planner ros-melodic-clear-costmap-recovery \
      ros-melodic-mavros ros-melodic-mavros-extras ros-melodic-geographic-msgs ros-melodic-twist-mux
 sudo /opt/ros/melodic/lib/mavros/install_geographiclib_datasets.sh
 ```
+
+`python3-pil` and `python3-matplotlib` are optional: without the first the live map shows no DAGA
+walls, without the second the mission record has no picture (the `.csv` files are still written).
+
+If `sudo apt update` complains about the ROS key (`EXPKEYSIG` or `NO_PUBKEY F42ED6FBAB17C654`), fetch
+the current one and run the update again:
+
+```
+curl -sSL https://raw.githubusercontent.com/ros/rosdistro/master/ros.asc | sudo apt-key add -
+```
+
+Seen on 2026-12-19: `packages.ros.org/ros/ubuntu bionic` (the server a normally installed robot
+points at) still delivers every Melodic package of the list above, with that key.
+`snapshots.ros.org/melodic/final` (what the `ros:melodic` Docker images point at) answered 403 for
+part of them.
 
 **Never `sudo apt install python3-rospkg` or `python3-catkin-pkg` on Melodic**: those two conflict with
 the Python 2 packages and apt would remove ROS Melodic itself. The `-modules` packages above are the
@@ -226,7 +244,7 @@ priority over this stack.
 
 Checked, without starting any launch:
 
-* `python3 test/test_nav.py`: 100 unit tests pass (supervisor rules, collision monitor with the
+* `python3 test/test_nav.py`: 101 unit tests pass (supervisor rules, collision monitor with the
   Jackal body, costmap rules, enable gate, command limits, `map_to_odom`, independence, launch wiring,
   `tf_lite` including 1620 lookups compared with the real tf2, and the rules for the two ROS releases).
 * `python3 test/offline_glue_check.py`: 6 of 6 cases pass (free, side, wall, goalbox, teleop, realtf).
@@ -246,19 +264,33 @@ start-up. Clearpath's own model (`jackal_model:=stock`, what `auto` takes since
 `jackal_description` was installed on 2026-12-19) converts from xacro without error (14 links, the
 same wheel joints, 18.6 kg) but has not been seen in Gazebo either.
 
-**For ROS Melodic (2026-12-19), checked by reading, not by running:** the Melodic releases of the
-Python libraries the nodes import (rospy 1.14.13, rosgraph, roslib, genpy 0.6.16, actionlib 1.12.1,
-dynamic_reconfigure 1.6.5) all parse as Python 3.6 and define every `rospy` name used here; the
-dynamic parameters of DWA, costmap, inflation and move_base 1.16.7 have the same names and
-defaults as Noetic's, and every key of `config/nav/` exists in that source; `nav_core`'s planner
-interface is identical; Melodic's catkin leaves a `python3` first line alone; roslaunch's parser
-differs only in things these launch files do not use; the rosdep names in `package.xml` exist.
-The package's own Python is held to Python 3.6 and numpy 1.13 by unit tests.
+**For ROS Melodic, checked on 2026-12-19 in a real Melodic system** (Docker image `ros:melodic-ros-base`
+plus exactly the apt list of section 5.1: Ubuntu 18.04.6, Python 3.6.9 beside Python 2.7.17, numpy
+1.13.3, GCC 7.5, catkin 0.7.29, rospy 1.14.13, move_base / DWA / costmap 1.16.7, MAVROS 1.16.0). The
+recipe is `test/melodic/Dockerfile`, the checks are `test/melodic/test_in_container.sh`; the container
+has no network and works on a copy of the package:
 
-**Not checked for Melodic:** the package has never been built or run on a Melodic computer, and
-never under a real Python 3.6. The first `catkin_make` and `check_env.py` on the Jackal are that
-test. Whether MAVROS and the navigation packages can still be installed with apt on the robot
-(Melodic is past its end of life) is not known either.
+* `catkin_make` builds the package, and Melodic's pluginlib loads `daga_jackal/DagaPathPlanner`.
+* `check_env.py` says "ready": `rospy`, `actionlib`, `dynamic_reconfigure`, the message packages and
+  `daga_jackal` itself import under Python 3.6. `tf2_ros` does not (as expected: that is why
+  `tf_lite.py` exists).
+* The 101 unit tests pass there (2 are skipped on purpose: the comparison with tf2 and the syntax
+  check that only a newer Python can do).
+* The offline check passes 6 of 6 cases there, i.e. the three Python nodes work with Melodic's own
+  message classes under Python 3.6.
+* Every script of the real-robot stack imports; Melodic's `roslaunch` parses `jackal_nav.launch`
+  (10 nodes, 406 parameters) and `jackal_nav_fake.launch` (8 nodes).
+
+Checked by reading the Melodic sources as well: the dynamic parameters of DWA, costmap, inflation and
+move_base 1.16.7 have the same names and defaults as Noetic's and every key of `config/nav/` exists
+there; `nav_core`'s planner interface is identical; Melodic's catkin leaves a `python3` first line
+alone; the rosdep names in `package.xml` exist.
+
+**Not checked for Melodic:** nothing has been STARTED there: no roscore, no node, no launch, so
+move_base + DWA of Melodic have not driven anything yet (the headless `jackal_nav_fake.launch` in
+that container would be the next step). The container is not the Jackal: Clearpath's own packages,
+the robot's apt sources and its network are not in it. The simulation (`jackal_nav_sim.launch`) is
+not installed in the image and stays a Noetic matter.
 
 ## 10. Useful topics
 

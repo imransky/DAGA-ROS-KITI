@@ -1421,6 +1421,25 @@ class TestBothRosReleases(unittest.TestCase):
         for both in ('tf2_msgs', 'tf2_ros', 'move_base', 'dwa_local_planner', 'mavros', 'actionlib', 'dynamic_reconfigure'):
             self.assertIn(both, noetic & melodic)
 
+    def test_melodic_test_image_installs_exactly_the_readme_list(self):
+        """test/melodic/Dockerfile is the stand-in for the Jackal's computer: it must install what
+        README section 5.1 tells the user to install, no more and no less."""
+        pat = re.compile(r'\b(?:python3|ros-melodic)-[a-z0-9-]+')
+        docker = read(os.path.join(PKG, 'test', 'melodic', 'Dockerfile'))
+        readme = read(os.path.join(PKG, 'README.md'))
+        in_image = set(pat.findall(docker[docker.index('exactly the apt list'):]))
+        block = readme[readme.index('sudo apt install python3-rospkg-modules'):]
+        told = set(pat.findall(block[:block.index('```')]))
+        self.assertEqual(in_image, told)
+        self.assertGreaterEqual(len(told), 14)
+        self.assertNotIn('python3-rospkg', told)             # the plain one would remove ROS Melodic
+        self.assertNotIn('python3-catkin-pkg', told)
+        xml = read(os.path.join(PKG, 'package.xml'))
+        for dep in told:
+            if dep.startswith('python3-'):
+                self.assertIn('>%s</exec_depend>' % dep, xml)
+        self.assertTrue(os.access(os.path.join(PKG, 'test', 'melodic', 'test_in_container.sh'), os.X_OK))
+
     def test_cpp_and_launch_files_use_nothing_newer_than_melodic_has(self):
         cmake = read(os.path.join(PKG, 'CMakeLists.txt'))
         self.assertIn('-std=c++14', cmake)                       # Melodic's compiler (GCC 7) and its ROS headers

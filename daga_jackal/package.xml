@@ -56,6 +56,11 @@
   <exec_depend condition="$ROS_PYTHON_VERSION == 2">python3-netifaces</exec_depend>
   <exec_depend>python3-numpy</exec_depend>
   <exec_depend>python3-yaml</exec_depend>
+  <!-- optional at run time (each use is guarded): the DAGA walls on the live map and the walls of
+       the headless test read the map picture with PIL; the picture in the mission record is drawn
+       with matplotlib -->
+  <exec_depend>python3-pil</exec_depend>
+  <exec_depend>python3-matplotlib</exec_depend>
   <!-- Simulation only (jackal_nav_sim.launch). On the real Jackal the robot's own software
        supplies the description and the wheel controller.
        NOT a dependency, on purpose: Clearpath's jackal_description. With it installed
