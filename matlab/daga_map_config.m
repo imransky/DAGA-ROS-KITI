@@ -42,10 +42,10 @@ switch mapId
 
  case 2
         cfg.mapFile = fullfile(mapDir,'map2.png');
-        cfg.refGridRC  = [43 13];
+        cfg.refGridRC  = [40 16];
         cfg.goalGridRC = [2 33]; % calibration-era goal only; not mission goal
-        cfg.refGps  = [23.878238888889 90.321352777778];
-        cfg.goalGps = [23.878605555556 90.321552777778];
+        cfg.refGps  = [23.878266402 90.321385811];
+        cfg.goalGps = [23.878609497 90.321552731];
         cfg.rawImageFile = fullfile(mapDir,'map2_raw.png');
         cfg.imageBounds = [ ...
             23.87862304, ... % northLat
@@ -56,10 +56,10 @@ switch mapId
 
 case 3
         cfg.mapFile = fullfile(mapDir,'map3.png');
-        cfg.refGridRC  = [41 21];
+        cfg.refGridRC  = [38 20];
         cfg.goalGridRC = [3 22]; % calibration-era goal only; not mission goal
-        cfg.refGps  = [23.879355555556 90.321402777778];
-        cfg.goalGps = [23.879700000000 90.321419444444];
+        cfg.refGps  = [23.879383890 90.321396357];
+        cfg.goalGps = [23.879699898 90.321415994];
         cfg.rawImageFile = fullfile(mapDir,'map3_raw.png');
         cfg.imageBounds = [ ...
             23.87972247, ... % northLat
