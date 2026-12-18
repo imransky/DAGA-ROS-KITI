@@ -1,7 +1,0 @@
-<library path="lib/libdaga_jackal_path_planner">
-  <class name="daga_jackal/DagaPathPlanner" type="daga_jackal::DagaPathPlanner"
-         base_class_type="nav_core::BaseGlobalPlanner">
-    <description>Hands the DAGA (MATLAB) route to move_base's local planner. It plans nothing:
-      DAGA is the only global planner.</description>
-  </class>
-</library>

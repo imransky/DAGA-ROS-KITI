@@ -1,11 +1,12 @@
 # This repository lives in ~/catkin_ws/src next to unrelated third-party packages
 # (turtlebot3, jackal, rslidar_sdk, ...). Only what is listed here is tracked:
 # add a line below when the project gets a new package.
+# daga_jackal (the Clearpath Jackal package) is NOT listed on purpose: since 2026-12-19 it has
+# its own repository, DAGA-ROS-Jackal, and its folder here is that repository's working copy.
 /*
 !/.gitignore
 !/README.md
 !/daga_guided_follower/
-!/daga_jackal/
 !/daga_navigation/
 !/daga_simulation/
 !/kiti_description/
@@ -13,7 +14,6 @@
 
 # Run results written by the launches, kept on the VM only
 /daga_guided_follower/results/
-/daga_jackal/results/
 /daga_simulation/results/*
 !/daga_simulation/results/README.md
 
