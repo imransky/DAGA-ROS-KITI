@@ -137,7 +137,8 @@ roslaunch daga_guided_follower guided_nav_sim.launch obstacle_width_m:=3.0 obsta
 roslaunch daga_guided_follower guided_nav_sim.launch gui:=false                # no Gazebo window
 
 # (c) Jetson
-roslaunch daga_guided_follower guided_nav.launch start_mavros:=true fcu_url:=/dev/ttyACM0:921600
+roslaunch daga_guided_follower guided_nav.launch start_mavros:=true      # Pixhawk TELEM1 on /dev/ttyTHS1:115200 (KITI wiring)
+roslaunch daga_guided_follower guided_nav.launch start_mavros:=true fcu_url:=/dev/ttyACM0:921600   # Pixhawk on USB
 ```
 
 Then MATLAB, unchanged: `DAGA_initial_mission_ros`, then `daga_ros_reroute_server_integrated`.

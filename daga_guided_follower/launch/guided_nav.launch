@@ -3,7 +3,8 @@
   JETSON / HARDWARE, Option A: DAGA route + ROS move_base with dwa_local_planner.
 
       roslaunch daga_guided_follower guided_nav.launch
-      roslaunch daga_guided_follower guided_nav.launch start_mavros:=true fcu_url:=/dev/ttyACM0:921600
+      roslaunch daga_guided_follower guided_nav.launch start_mavros:=true   (MAVROS on the Pixhawk's TELEM1, fcu_url)
+      roslaunch daga_guided_follower guided_nav.launch start_mavros:=true fcu_url:=/dev/ttyACM0:921600   (Pixhawk on USB)
       roslaunch daga_guided_follower guided_nav.launch lidar_yaw:=3.1416   (LiDAR mounted facing backwards)
 
   DAGA (MATLAB) is the ONLY global planner and the only replanner; dwa_local_planner is the ONLY
@@ -11,8 +12,9 @@
 
   Needs, running separately (or start_mavros:=true): MAVROS connected to the Pixhawk, and the
   RPLIDAR driver publishing sensor_msgs/LaserScan on $(arg scan_topic) with frame_id
-  $(arg lidar_frame). Packages on the Jetson (the user installs them):
-      sudo apt install ros-noetic-navigation
+  $(arg lidar_frame). On the KITI Jetson everything is in the workspace ~/kiti_daga_ws
+  (source ~/kiti_daga_ws/devel/setup.bash; its README.md lists the packages; RPLIDAR A3:
+  roslaunch rplidar_ros rplidar_a3.launch).
   Then MATLAB, unchanged: DAGA_initial_mission_ros, then daga_ros_reroute_server_integrated.
 
   The operator arms and selects GUIDED (RC or GCS) after the route is accepted
@@ -44,7 +46,11 @@
 -->
 <launch>
   <arg name="start_mavros" default="false"/>
-  <arg name="fcu_url" default="/dev/ttyACM0:921600"/>
+  <!-- KITI wiring (user, 2026-12-20): Pixhawk TELEM1 -> Jetson Nano 40-pin header pins 8 (TX), 10 (RX)
+       and GND = /dev/ttyTHS1. 115200 baud as in the team's earlier KITI bringup; it must equal the
+       Pixhawk's SERIAL1_BAUD (115 = 115200). The Jetson's serial console nvgetty must be off on that
+       port. Pixhawk on USB instead: fcu_url:=/dev/ttyACM0:921600 -->
+  <arg name="fcu_url" default="/dev/ttyTHS1:115200"/>
   <arg name="gcs_url" default=""/>
 
   <arg name="scan_topic" default="/scan"/>
