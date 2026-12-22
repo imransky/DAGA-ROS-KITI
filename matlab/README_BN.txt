@@ -112,3 +112,42 @@ map1-এ কোন মান চলে (initial, দুই দিকেই)
 - ম্যাপের কিনারাকে দেয়াল ধরা হয় না (আগেও ধরত না)।
 - দুটো স্ক্রিপ্ট শুধু syntax-check করা হয়েছে; ROS আর MATLAB ছাড়া এখানে চালানো যায়নি। DAGA_plan.m আর
   নতুন helper ফাইলগুলো Octave-এ চালিয়ে টেস্ট করা।
+
+==========================================================================================
+সংযোজন, 2026-12-22: route কোথা থেকে এল তা DAGA_plan.m নিজেই জানায় (শুধু reporting)
+==========================================================================================
+DAGA_plan.m-এর info-তে তিনটি নতুন field যোগ হয়েছে। Planning-এর কোনো ধাপ, কোনো parameter, কোনো
+error message বদলায়নি; নতুন লাইনগুলো কোনো random number টানে না।
+
+  info.routeSource            ফেরত দেওয়া route-এর উৎস:
+                                'ga'               GA-র রেকর্ড করা সবচেয়ে ছোট route (স্বাভাবিক অবস্থা)
+                                'ga_next'          সবচেয়ে ছোটটি শেষ clearance check-এ বাদ পড়েছে, তাই পরের GA route
+                                'stage1'           GA কোনো route রেকর্ড করেনি, তাই Stage 1-এর best route
+                                'stage1_smoothed'  কোনো GA route clearance রাখেনি, তাই smooth করা Stage 1 best route
+  info.usedStage1Fallback     'stage1' বা 'stage1_smoothed' হলে true
+  info.gaPopulationFallback   গড় দৈর্ঘ্যের band-এ কোনো Stage 1 route না থাকায় গড়ের সবচেয়ে কাছের
+                              route দিয়ে GA population তৈরি হলে true
+
+দুটি mission script বদলায়নি। তারা আগে থেকেই পুরো info সংরক্ষণ করে, তাই নতুন field নিজে থেকেই MAT
+ফাইলে যায়।
+
+ফাইল
+  DAGA_plan.m                     নতুন (906 লাইন, md5 3a405dd7ac88be1fa64b4a735803eead)
+  daga_plan_fallback_flag.patch   আগের DAGA_plan.m (885 লাইন, md5 e11438d0259f9cdc6840c1bba1a7960c)
+                                  থেকে হুবহু পার্থক্য
+  পাবলিশ করা planner ফিরে পেতে: আগে daga_plan_fallback_flag.patch উল্টো করে প্রয়োগ করুন (আগের ফাইল
+  পাওয়া যায়), তারপর daga_plan_clearance.patch উল্টো করে (পাবলিশ করা DAGA_plan.m, 578 লাইন,
+  md5 75e7962da4bd436c00f9bfda72b1268b)। দুটি ধাপই md5 দিয়ে মিলিয়ে দেখা হয়েছে।
+
+যাচাই (GNU Octave 8.4, আলাদা কপিতে; MATLAB-এ এখনো নয়)
+  - একই seed-এ পুরনো ও নতুন ফাইল হুবহু একই route দেয়: ছোট grid-এ চার ধরনের call-এ, এবং Map 1-এ
+    mission-এর setting-এ ([49,11] থেকে [2,29], 5 waypoint, 54.44 m, routeSource 'ga')।
+  - gaIterations = 0 দিলে routeSource 'stage1' ও usedStage1Fallback true আসে;
+    populationDistanceThreshold = 0 দিলে gaPopulationFallback true আসে।
+  - test_daga_route_clearance নতুন ফাইল দিয়ে: ALL CHECKS PASSED।
+
+Windows-এ বসানো (MATLAB যে ফোল্ডার থেকে চলে)
+  1. সেই ফোল্ডারের DAGA_plan.m-এর backup রাখুন।
+  2. এই ফোল্ডারের DAGA_plan.m সেখানে কপি করে replace করুন। অন্য কোনো ফাইল বদলাতে হবে না।
+  3. MATLAB-এ চালান:  test_daga_route_clearance      (শেষে ALL CHECKS PASSED আসবে)
+  4. একটি planning call-এর পরে দেখুন:  info.routeSource   (স্বাভাবিক অবস্থায় 'ga')

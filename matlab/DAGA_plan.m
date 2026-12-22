@@ -13,6 +13,19 @@ function [pathRC,info] = DAGA_plan(G,startRC,goalRC,opts)
 % Output
 %   pathRC   : sparse final DAGA waypoints, N x 2 [row,column]
 %   info     : runtime/convergence information, info.clearance
+%              info.routeSource (2026-12-22, reporting only): where the
+%                returned route came from
+%                  'ga'              shortest of the per-generation fittest
+%                                    GA routes (the normal case)
+%                  'ga_next'         the final clearance check replaced it
+%                                    by another recorded GA route
+%                  'stage1'          the GA recorded no route: the Stage-1
+%                                    best route is returned as it is
+%                  'stage1_smoothed' the final clearance check fell back to
+%                                    the smoothed Stage-1 best route
+%              info.usedStage1Fallback  true for 'stage1', 'stage1_smoothed'
+%              info.gaPopulationFallback true when no Stage-1 route lay in
+%                the length band and the one closest to the mean was taken
 %
 % This function removes all GUI, file I/O and GPS conversion from DAGA_grid.m.
 % Those responsibilities are handled by the initial-mission script and ROS
@@ -268,6 +281,7 @@ for gen=1:size(PL,1)
     end
 end
 
+gaPopulationFallback=isempty(new_population);   % reporting only (info)
 if isempty(new_population)
     % Robust fallback: choose the valid route closest to average length.
     bestDiff=inf; closest=[];
@@ -321,10 +335,12 @@ end
 validGen=find(~cellfun(@isempty,min_path));
 if isempty(validGen)
     finalLinear=best_path;
+    routeSource='stage1';             % reporting only (info.routeSource)
 else
     [~,localIdx]=min(min_path_value(validGen));
     bestGen=validGen(localIdx);
     finalLinear=min_path{bestGen};
+    routeSource='ga';
 end
 
 % Final check of the clearance. By construction it always holds; if it ever
@@ -334,9 +350,11 @@ if ~routeKeepsClearance(finalLinear,safe,n)
     [~,order]=sort(min_path_value(validGen));
     finalLinear=GenerateSmoothPath({best_path},safe,n);
     finalLinear=finalLinear{1};
+    routeSource='stage1_smoothed';
     for k=order(:)'
         if routeKeepsClearance(min_path{validGen(k)},safe,n)
             finalLinear=min_path{validGen(k)};
+            routeSource='ga_next';
             break;
         end
     end
@@ -354,6 +372,9 @@ if any(pathRC(end,:)~=goalRC), pathRC=[pathRC;goalRC]; end
 info.runtimeSec=toc(plannerTimer);
 info.stage1Iterations=NC;
 info.gaIterations=max_generation;
+info.routeSource=routeSource;
+info.usedStage1Fallback=any(strcmp(routeSource,{'stage1','stage1_smoothed'}));
+info.gaPopulationFallback=gaPopulationFallback;
 info.numberOfWaypoints=size(pathRC,1);
 info.pathLengthGrid=pathLength(pathRC);
 info.Q_table=Q_table;
