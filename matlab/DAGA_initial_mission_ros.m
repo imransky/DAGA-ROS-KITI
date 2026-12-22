@@ -91,6 +91,24 @@ if isfield(rt,'goalToleranceM'); goalTolM = rt.goalToleranceM; end
 gpsTopic = '/mavros/global_position/global';
 if isfield(rt,'roverGpsTopic'); gpsTopic = rt.roverGpsTopic; end
 
+% Fixed goal (2026-12-22). Default: the GOAL is clicked on the map, as before.
+% With rt.useFixedGoal = true in daga_runtime_settings.m the GOAL of this map
+% is taken from rt.fixedGoalRC (one row [row col] per map) and no GOAL click
+% is asked. The value passes the same checks as a click (inside the map, free
+% cell, route clearance); if it fails one, the script stops here and nothing
+% is planned or uploaded. When the setting is absent or false, the function
+% below is not called at all.
+fixedGoalRC = [];
+if isfield(rt,'useFixedGoal') && ~isempty(rt.useFixedGoal) && ~isequal(rt.useFixedGoal,false)
+    fixedGoalRC = daga_fixed_goal_setting(rt, MAP_ID, G, pickInfo);
+end
+if isempty(fixedGoalRC)
+    fprintf('GOAL MODE           : CLICK on the map\n');
+else
+    fprintf('GOAL MODE           : FIXED [%d,%d] from rt.fixedGoalRC (rt.useFixedGoal = true), no click\n', ...
+        fixedGoalRC(1), fixedGoalRC(2));
+end
+
 if startFromRoverGps
     try
         rosshutdown;
@@ -113,7 +131,7 @@ if startFromRoverGps
     fprintf('Rover GPS (START)   : %.10f, %.10f\n', roverLat, roverLon);
     fprintf('Rover grid (START)  : [%d,%d]\n', startRC(1), startRC(2));
 
-    goalRC = selectGoalOnMap(G, MAP_ID, startRC, pickInfo);
+    goalRC = selectGoalOnMap(G, MAP_ID, startRC, pickInfo, fixedGoalRC);
 
     [gLat, gLon] = daga_grid_to_gps_fixed(goalRC, cfg, cal);
     distToGoal = gpsDistanceInit(roverLat, roverLon, gLat(1), gLon(1));
@@ -139,7 +157,7 @@ if startFromRoverGps
     end
 else
     % Legacy v2.2: select START and GOAL interactively on the binary map.
-    [startRC, goalRC] = selectStartGoalOnMap(G, MAP_ID, pickInfo);
+    [startRC, goalRC] = selectStartGoalOnMap(G, MAP_ID, pickInfo, fixedGoalRC);
 end
 
 goalToRouteTimer = tic;   % timing only: goal selected -> route published
@@ -217,6 +235,7 @@ initialMapId      = MAP_ID;
 initialMissionId  = MISSION_ID;
 initialStartRC    = startRC;
 initialGoalRC     = goalRC;
+initialGoalFixed  = ~isempty(fixedGoalRC);   % true: goal from rt.fixedGoalRC, false: clicked
 initialGridSize   = cfg.gridSize;
 initialRho        = cfg.rho;
 initialYawDeg     = cal.yawDeg;
@@ -238,6 +257,7 @@ save( ...
     'initialMissionId', ...
     'initialStartRC', ...
     'initialGoalRC', ...
+    'initialGoalFixed', ...
     'initialGridSize', ...
     'initialRho', ...
     'initialYawDeg', ...
@@ -447,10 +467,12 @@ end
 
 %% ======================= LOCAL FUNCTION ================================
 
-function [startRC,goalRC] = selectStartGoalOnMap(G,mapId,pickInfo)
+function [startRC,goalRC] = selectStartGoalOnMap(G,mapId,pickInfo,fixedGoalRC)
 % Select START then GOAL by clicking free cells on the binary occupancy map.
 % Occupancy convention: G=0 free, G=1 obstacle.
+% fixedGoalRC not empty (rt.useFixedGoal = true): only START is clicked.
 
+    if nargin < 4, fixedGoalRC = []; end
     nRows = size(G,1);
     nCols = size(G,2);
 
@@ -467,15 +489,25 @@ function [startRC,goalRC] = selectStartGoalOnMap(G,mapId,pickInfo)
     yticks(1:nRows);
     xlabel('Column');
     ylabel('Row');
-    title({'Click START on a free cell, then click GOAL on a free cell', ...
-           'White = free, black = obstacle'});
+    if isempty(fixedGoalRC)
+        title({'Click START on a free cell, then click GOAL on a free cell', ...
+               'White = free, black = obstacle'});
+    else
+        title({'Click START on a free cell', ...
+               sprintf('GOAL is fixed at [%d,%d] by rt.fixedGoalRC (no click)', ...
+               fixedGoalRC(1),fixedGoalRC(2))});
+    end
     hold on;
 
     startRC = pickFreeCell(G,'START',pickInfo,true);
     plot(startRC(2),startRC(1),'go','MarkerFaceColor','g','MarkerSize',9);
     text(startRC(2)+0.5,startRC(1),'START','Color','g','FontWeight','bold');
 
-    goalRC = pickFreeCell(G,'GOAL',pickInfo,false);
+    if isempty(fixedGoalRC)
+        goalRC = pickFreeCell(G,'GOAL',pickInfo,false);
+    else
+        goalRC = fixedGoalRC;
+    end
     plot(goalRC(2),goalRC(1),'rx','LineWidth',2.5,'MarkerSize',10);
     text(goalRC(2)+0.5,goalRC(1),'GOAL','Color','r','FontWeight','bold');
 
@@ -488,8 +520,10 @@ function [startRC,goalRC] = selectStartGoalOnMap(G,mapId,pickInfo)
     pause(0.4);
 end
 
-function goalRC = selectGoalOnMap(G,mapId,startRC,pickInfo)
+function goalRC = selectGoalOnMap(G,mapId,startRC,pickInfo,fixedGoalRC)
 % Show the rover's current grid cell and let the operator click only GOAL.
+% fixedGoalRC not empty (rt.useFixedGoal = true): the map is shown, no click.
+    if nargin < 5, fixedGoalRC = []; end
     nRows = size(G,1);
     nCols = size(G,2);
     figure('Name',sprintf('Map %d - Select DAGA Goal',mapId), ...
@@ -503,12 +537,22 @@ function goalRC = selectGoalOnMap(G,mapId,startRC,pickInfo)
     grid on;
     xlabel('Column');
     ylabel('Row');
-    title({'START = rover current GPS position (green)', ...
-           'Click GOAL on a free cell'});
+    if isempty(fixedGoalRC)
+        title({'START = rover current GPS position (green)', ...
+               'Click GOAL on a free cell'});
+    else
+        title({'START = rover current GPS position (green)', ...
+               sprintf('GOAL is fixed at [%d,%d] by rt.fixedGoalRC (no click)', ...
+               fixedGoalRC(1),fixedGoalRC(2))});
+    end
     hold on;
     plot(startRC(2),startRC(1),'go','MarkerFaceColor','g','MarkerSize',9);
     text(startRC(2)+0.5,startRC(1),'ROVER','Color','g','FontWeight','bold');
-    goalRC = pickFreeCell(G,'GOAL',pickInfo,false);
+    if isempty(fixedGoalRC)
+        goalRC = pickFreeCell(G,'GOAL',pickInfo,false);
+    else
+        goalRC = fixedGoalRC;
+    end
     plot(goalRC(2),goalRC(1),'rx','LineWidth',2.5,'MarkerSize',10);
     text(goalRC(2)+0.5,goalRC(1),'GOAL','Color','r','FontWeight','bold');
     drawnow;

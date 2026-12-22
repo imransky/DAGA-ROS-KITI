@@ -29,4 +29,18 @@ rt.simulationMode = false;
 rt.manualTestObstacle = false;
 rt.manualTestObstacleRadiusM = 1.5;
 %rt.routeClearanceM = 0.762;   % মিটারে: 1 ft = 0.305, 1.5 ft = 0.457, 2 ft = 0.61
+
+% Fixed goal for data runs (added 2026-12-22).
+%   rt.useFixedGoal = false : click the GOAL on the map (default, as before).
+%   rt.useFixedGoal = true  : no GOAL click. The GOAL of rt.mapId is taken
+%                             from rt.fixedGoalRC below.
+% rt.fixedGoalRC has one row [row col] per map:
+%   row 1 = Map 1, row 2 = Map 2, row 3 = Map 3.
+% The value passes the same checks as a click (inside the map, free cell,
+% route clearance). If it fails one, the mission script stops with a message
+% and nothing is planned or uploaded.
+rt.useFixedGoal = false;
+rt.fixedGoalRC  = [ 2 29 ;    % Map 1
+                    2 31 ;    % Map 2
+                    3 22 ];   % Map 3
 end

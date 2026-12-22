@@ -151,3 +151,67 @@ Windows-এ বসানো (MATLAB যে ফোল্ডার থেকে �
   2. এই ফোল্ডারের DAGA_plan.m সেখানে কপি করে replace করুন। অন্য কোনো ফাইল বদলাতে হবে না।
   3. MATLAB-এ চালান:  test_daga_route_clearance      (শেষে ALL CHECKS PASSED আসবে)
   4. একটি planning call-এর পরে দেখুন:  info.routeSource   (স্বাভাবিক অবস্থায় 'ga')
+
+
+সংযোজন, 2026-12-22 (2): Fixed goal, click ছাড়া (ডিফল্টভাবে বন্ধ)
+==========================================================================================
+Thesis-এর data run-এ প্রতি map-এ একটিই goal থাকে। প্রতিবার click করলে ভুল cell-এ পড়তে পারে, তাই
+goal এখন setting থেকে দেওয়া যায়। ডিফল্টভাবে এটি বন্ধ: কিছু না বদলালে সবকিছু আগের মতোই চলে।
+
+Setting (daga_runtime_settings.m-এর শেষে)
+  rt.useFixedGoal = false;      false (ডিফল্ট) = আগের মতো map-এ GOAL click
+                                true           = GOAL click লাগবে না; rt.mapId-এর goal নিচের
+                                                 rt.fixedGoalRC থেকে নেওয়া হবে
+  rt.fixedGoalRC  = [ 2 29 ;    Map 1   [row col]
+                      2 31 ;    Map 2
+                      3 22 ];   Map 3
+  প্রতি map-এর জন্য এক সারি: সারি 1 = Map 1, সারি 2 = Map 2, সারি 3 = Map 3।
+  Map 2-এর [2,31] নিশ্চিত করা goal। Map 1-এর [2,29] ও Map 3-এর [3,22] calibration-এর cell, দুটিই
+  0.762 m clearance-এ ব্যবহারযোগ্য। অন্য goal চাইলে শুধু এই সংখ্যা বদলান।
+
+true করলে কী হয়
+  - Goal-only mode-এ (START = rover-এর GPS): map-এর জানালায় ROVER ও GOAL দেখানো হয়, কোনো click
+    চাওয়া হয় না, planning সঙ্গে সঙ্গে শুরু হয়।
+  - Legacy mode-এ (rt.simulationMode = true, অথবা rt.startFromRoverGps = false): শুধু START click
+    করতে হয়, GOAL click চাওয়া হয় না।
+  - Command Window-এ একটি লাইন আসে:
+        GOAL MODE           : FIXED [2,31] from rt.fixedGoalRC (rt.useFixedGoal = true), no click
+    false থাকলে:
+        GOAL MODE           : CLICK on the map
+  - Fixed goal-ও click-এর মতো একই তিনটি পরীক্ষা পার হয়: map-এর ভেতরে, free cell, এবং obstacle
+    থেকে অন্তত route clearance দূরে। কোনো পরীক্ষায় না টিকলে script কারণ জানিয়ে থেমে যায়, ROS-এ
+    সংযোগের আগেই। তখন কিছু plan বা upload হয় না। Script নিজে থেকে click-এ ফেরে না, goal অন্য
+    cell-এ সরায়ও না।
+  - "ALREADY AT GOAL" পরীক্ষা আগের মতোই থাকে।
+  - সংরক্ষিত MAT ফাইলে নতুন variable initialGoalFixed (true = setting থেকে, false = click)।
+    Reroute server বদলায়নি; সে আগের মতোই initialGoalRC থেকে goal নেয়।
+  - rt.useFixedGoal-এ true/false (বা 1/0) ছাড়া অন্য কিছু দিলে (যেমন 'true' লেখা) script থেমে যায়।
+
+পুরনো settings ফাইল (যেখানে এই দুই লাইন নেই) দিয়েও script চলে: তখন আগের মতো click।
+
+ফাইল
+  daga_fixed_goal_setting.m     নতুন (70 লাইন, md5 a27d429d31f0ad81421e4d5a8d6f5ed9)
+  DAGA_initial_mission_ros.m    বদলেছে (740 লাইন, md5 61a9ea4364ec1c817bd1d521d2acfbf6;
+                                আগে 696 লাইন, md5 9d82aa7348b6ceb11a0b84a54de0197e)
+  daga_runtime_settings.m       শেষে নতুন setting-এর লাইন যোগ (ডিফল্ট false)
+  DAGA_plan.m, daga_ros_reroute_server_integrated.m, daga_map_config.m বদলায়নি।
+
+যাচাই (GNU Octave 8.4, আলাদা কপিতে; MATLAB-এ এখনো নয়)
+  Click, ROS ও ছবির function-এর জায়গায় পরীক্ষার stand-in বসিয়ে পুরো script চালানো হয়েছে; planner-এর
+  জায়গায় একটি recorder, যা script কোন start ও goal পাঠাল তা লিখে রাখে।
+  - ডিফল্ট setting-এ পুরনো ও নতুন script-এর output লাইন ধরে মিলেছে (4টি ক্ষেত্র: goal-only,
+    simulation, legacy hardware, এবং প্রত্যাখ্যাত click)। পার্থক্য শুধু নতুন "GOAL MODE" লাইন ও
+    MAT ফাইলের initialGoalFixed।
+  - true করলে তিনটি map-এই কোনো GOAL click চাওয়া হয়নি; planner পেয়েছে [2,29], [2,31], [3,22]।
+  - ভুল মানে (clearance zone-এর [2,33], obstacle cell, map-এর বাইরে, সারি নেই, ভগ্নাংশ, 'true'
+    লেখা) script ROS-এ সংযোগের আগেই থেমেছে; planner ডাকা হয়নি।
+  - আসল DAGA_plan.m দিয়ে একটি পুরো run (simulation mode): Map 2, START click [40,16], fixed goal
+    [2,31]। GOAL click চাওয়া হয়নি; route [40,16] [21,25] [19,28] [2,31], 41.89 m, routeSource 'ga',
+    clearance OK (সবচেয়ে ছোট gap 0.927 m); MAT ফাইলে initialGoalRC = [2,31], initialGoalFixed = true।
+
+MATLAB-এ দেখে নেওয়া (robot ছাড়া)
+  1. daga_runtime_settings.m-এ সাময়িকভাবে:  rt.simulationMode = true;  rt.useFixedGoal = true;
+  2. চালান:  DAGA_initial_mission_ros
+  3. শুধু START click চাওয়া হবে। Command Window-এ "GOAL MODE : FIXED [...]" লাইন এবং
+     "Selected goal RC" লাইনে সেই map-এর fixed goal আসবে।
+  4. শেষে rt.simulationMode আগের মানে ফিরিয়ে দিন।
