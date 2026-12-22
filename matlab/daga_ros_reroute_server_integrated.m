@@ -422,6 +422,17 @@ end
                 plannerOpts.obstacleCircles = [obsRCf(1) obsRCf(2) obsRadius];
             end
 
+            % Replay warm start (2026-12-22): only with rt.replayWarmStart = true.
+            % The memory file is then read but not written, so a detour round a
+            % temporary obstacle is not handed to later missions.
+            if isfield(rt,'replayWarmStart') && isequal(rt.replayWarmStart,true)
+                plannerOpts.replayWarmStart = true;
+                plannerOpts.replaySave = false;
+                fprintf('REPLAY WARM START        : ON (memory file read, not written)\n');
+            else
+                fprintf('REPLAY WARM START        : OFF\n');
+            end
+
             planCallTimer = tic;   % timing only: whole DAGA_plan call
             [reroutePathRC,info] = DAGA_plan( ...
                 Gplan,startRC,goalRC,plannerOpts);

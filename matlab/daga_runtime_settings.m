@@ -18,9 +18,9 @@ function rt = daga_runtime_settings()
 %   true  = a 5-value reroute request inserts a manual test obstacle.
 %   false = dynamic obstacle is inserted only from an 8-value request.
 
-rt.mapId = 3;
+rt.mapId = 1;
 rt.jetsonIp = '192.168.0.170';
-rt.laptopIp = '192.168.0.103';
+rt.laptopIp = '192.168.0.102';
 rt.missionId = 1;
 rt.ackTimeoutSec = 15;
 
@@ -43,4 +43,13 @@ rt.useFixedGoal = false;
 rt.fixedGoalRC  = [ 2 29 ;    % Map 1
                     2 31 ;    % Map 2
                     3 22 ];   % Map 3
+
+% Replay warm start (added 2026-12-22, option of DAGA_plan.m).
+%   rt.replayWarmStart = false : DAGA_plan runs as before.
+%   rt.replayWarmStart = true  : (default since 2026-12-23)
+%                                the saved replay memory is checked against
+%                                the present map and goal and replayed 2 times
+%                                before the first ant. A reroute then reads
+%                                the memory file but does not write it.
+rt.replayWarmStart = true;
 end

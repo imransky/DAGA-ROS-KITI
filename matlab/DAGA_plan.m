@@ -70,6 +70,47 @@ function [pathRC,info] = DAGA_plan(G,startRC,goalRC,opts)
 % at once with error identifier 'DAGA:noSafeRoute'.
 % The experience-replay file remembers the clearance it was made with; a file
 % made with another clearance is not used (DAGA starts fresh).
+%
+% REPLAY WARM START (proposal of 2026-12-22, OFF by default)
+% As the planner is, the loaded replay memory is first replayed after the
+% first Stage-1 iteration, when that iteration has already overwritten it.
+% With the option on, the experience of the earlier call is used from the
+% first ant on:
+%   opts.replayWarmStart       false (default): nothing changes, the planner
+%                              runs step for step as before.
+%                              true: (1) every loaded transition is checked
+%                              against the present problem: its next cell and
+%                              reward are worked out again with the planner's
+%                              own move rule (present map, clearance, goal and
+%                              temporary obstacle); transitions whose state is
+%                              not a usable cell now, or is the present goal,
+%                              are left out. (2) If a checked transition
+%                              enters the present goal, the loaded memory is
+%                              replayed opts.replayWarmStartSweeps times
+%                              before the first ant moves, with the same
+%                              Q-update as the replay at the end of an
+%                              iteration. Without such a transition there is
+%                              nothing to pass on, and no replay is done.
+%   opts.replayWarmStartSweeps number of replays before the first ant, default 2.
+%                              More is not better: when Stage 1 converges too
+%                              fast, nearly every Stage-1 route falls into the
+%                              length band of the GA start population, and the
+%                              GA stage then takes longer than Stage 1 saved
+%                              (seen with 3 replays; see info.gaStartPopulation).
+%   opts.replayCheckLoaded     true: step (1) alone, without step (2).
+%                              Default false; always done with replayWarmStart.
+%   opts.replaySave            true (default): the memory is written back to
+%                              opts.replayFile after planning, as before.
+%                              false: the file is read but not written (meant
+%                              for a reroute call, so that a detour round a
+%                              temporary obstacle is not handed to later
+%                              missions).
+%   info.replayWarmStart       what was done (reporting only): enabled,
+%                              checked, loadedRows, rowsChanged, rowsDropped,
+%                              goalRows, sweeps, seconds
+%   info.replaySaved           true when the memory file was written
+%   info.gaStartPopulation     number of Stage-1 routes the GA started from
+%                              (reporting only)
 
 if nargin<4, opts=struct(); end
 
@@ -184,6 +225,36 @@ previousBestPathLength=inf;
 
 plannerTimer=tic;
 
+% Replay warm start (proposal 2026-12-22). Off by default: with
+% opts.replayWarmStart and opts.replayCheckLoaded false nothing here runs.
+replayWarmStart=isequal(getOpt(opts,'replayWarmStart',false),true);
+replayCheckLoaded=replayWarmStart || isequal(getOpt(opts,'replayCheckLoaded',false),true);
+replayWarmSweeps=round(double(getOpt(opts,'replayWarmStartSweeps',2)));
+warm=struct('enabled',replayWarmStart,'checked',replayCheckLoaded, ...
+    'loadedRows',size(experience_replay,1),'rowsChanged',0,'rowsDropped',0, ...
+    'goalRows',0,'sweeps',0,'seconds',0);
+if replayCheckLoaded && ~isempty(experience_replay)
+    warmTimer=tic;
+    [experience_replay,warm]=checkLoadedReplay(experience_replay,safe,position_e,n,warm);
+    if replayWarmStart && warm.goalRows>0 && replayWarmSweeps>0
+        for sweep=1:replayWarmSweeps
+            for k=1:size(experience_replay,1)
+                state=experience_replay(k,1);
+                action=experience_replay(k,2);
+                reward=experience_replay(k,3);
+                next_state=experience_replay(k,4);
+                Q_table(state,action)=Q_table(state,action)+ ...
+                    learning_rate*(reward+gamma*max(Q_table(next_state,:))-Q_table(state,action));
+            end
+        end
+        warm.sweeps=replayWarmSweeps;
+    end
+    warm.seconds=toc(warmTimer);
+    fprintf(['Replay warm start: %d loaded, %d changed, %d left out, %d enter the goal, ' ...
+        '%d replays before the first ant\n'],warm.loadedRows,warm.rowsChanged, ...
+        warm.rowsDropped,warm.goalRows,warm.sweeps);
+end
+
 %% ---------------- Stage 1: Q-learning / ACO-style loop ----------------
 while NC<=NC_max
     for ant=1:m
@@ -297,6 +368,7 @@ if isempty(new_population)
     end
     new_population={closest};
 end
+gaStartPopulation=numel(new_population);        % reporting only (info)
 
 path_value=calculation_path_value(new_population,n);
 [~,idx]=sort(path_value);
@@ -375,19 +447,26 @@ info.gaIterations=max_generation;
 info.routeSource=routeSource;
 info.usedStage1Fallback=any(strcmp(routeSource,{'stage1','stage1_smoothed'}));
 info.gaPopulationFallback=gaPopulationFallback;
+info.gaStartPopulation=gaStartPopulation;
 info.numberOfWaypoints=size(pathRC,1);
 info.pathLengthGrid=pathLength(pathRC);
 info.Q_table=Q_table;
 info.Tau=Tau;
 info.replayTransitions=size(experience_replay,1);
 info.replayFile=replayFile;
+info.replayWarmStart=warm;
 info.clearance=clearanceReport(pathRC,safe,n,clearanceM,clearanceSource,cellSizeM);
 
-if ~isempty(replayFile)
+replaySave=~isequal(getOpt(opts,'replaySave',true),false);
+info.replaySaved=false;
+if ~isempty(replayFile) && replaySave
     replayClearanceM=clearanceM; %#ok<NASGU>
     save(replayFile,'experience_replay','replayClearanceM');
     fprintf('Updated experience replay saved to %s (%d transitions)\n', ...
         replayFile,size(experience_replay,1));
+    info.replaySaved=true;
+elseif ~isempty(replayFile)
+    fprintf('Experience replay file left as it was (opts.replaySave = false): %s\n',replayFile);
 end
 end
 
@@ -421,6 +500,29 @@ else
     next_position=current_position;
     reward=-1;
 end
+end
+
+function [mem,warm]=checkLoadedReplay(mem,safe,goalPos,n,warm)
+% Replay warm start, step (1): the loaded transitions are brought in line
+% with the present problem. Next cell and reward of every transition are
+% worked out again with takeAction (the move rule the ants use); transitions
+% whose state is not a usable cell now, or is the present goal, are left out.
+st=mem(:,1); ac=mem(:,2);
+keep=st>=1 & st<=n*n & st==round(st) & ac>=1 & ac<=8 & ac==round(ac);
+usable=safe.usable(:);
+keep(keep)=usable(st(keep)) & st(keep)~=goalPos;
+changed=0;
+for k=find(keep).'
+    [nx,rw]=takeAction(mem(k,1),mem(k,2),safe,goalPos);
+    if nx~=mem(k,4) || rw~=mem(k,3)
+        changed=changed+1;
+        mem(k,3)=rw; mem(k,4)=nx;
+    end
+end
+warm.rowsDropped=sum(~keep);
+mem=mem(keep,:);
+warm.rowsChanged=changed;
+warm.goalRows=sum(mem(:,3)==100);
 end
 
 function path_value=calculation_path_value(pop,n)

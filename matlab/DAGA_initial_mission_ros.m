@@ -1,3 +1,4 @@
+
 %% DAGA_INITIAL_MISSION_ROS
 % Generate the INITIAL DAGA route in MATLAB and upload it to KITI/Pixhawk
 % through the ROS network. Mission Planner is not required for upload.
@@ -172,6 +173,15 @@ plannerOpts.ants = 30;
 plannerOpts.acoIterations = 100;
 plannerOpts.clearanceM = clearanceM;
 plannerOpts.cellSizeM = cfg.rho;
+% Replay warm start (2026-12-22): only with rt.replayWarmStart = true in
+% daga_runtime_settings.m. Setting absent or false: DAGA_plan runs as before.
+replayWarmStartOn = isfield(rt,'replayWarmStart') && isequal(rt.replayWarmStart,true);
+if replayWarmStartOn
+    plannerOpts.replayWarmStart = true;
+    fprintf('REPLAY WARM START   : ON (rt.replayWarmStart = true)\n');
+else
+    fprintf('REPLAY WARM START   : OFF\n');
+end
 planCallTimer = tic;      % timing only: whole DAGA_plan call
 try
     [pathRC, info] = DAGA_plan(G, startRC, goalRC, plannerOpts);
@@ -201,6 +211,12 @@ fprintf('DAGA route points   : %d sparse waypoints\n', N);
 fprintf('Planning runtime    : %.3f s\n', info.runtimeSec);
 fprintf('PLANNING TIME       : %.3f s (whole DAGA_plan call; planner core %.3f s)\n', ...
     planCallSec, info.runtimeSec);
+if replayWarmStartOn
+    fprintf(['WARM START RESULT   : %d loaded, %d enter the goal, %d replays before the ' ...
+        'first ant, %d Stage-1 iterations, GA start %d\n'], ...
+        info.replayWarmStart.loadedRows, info.replayWarmStart.goalRows, ...
+        info.replayWarmStart.sweeps, info.stage1Iterations, info.gaStartPopulation);
+end
 fprintf('Selected start GPS  : %.10f, %.10f\n', lat(1), lon(1));
 fprintf('Selected goal GPS   : %.10f, %.10f\n', lat(end), lon(end));
 if isfield(info,'pathLengthGrid')
